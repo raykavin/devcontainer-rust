@@ -36,7 +36,7 @@ On the host you only need:
 - Optional: the `code` command on your `PATH`, so `make init` can open the
   container for you.
 
-Elixir, Erlang/OTP, Node.js, Claude Code and every other tool are installed inside the
+Rust, Node.js, Claude Code and every other tool are installed inside the
 container. Nothing else is required on the host.
 
 ## 2. Create a project from the template
@@ -45,7 +45,7 @@ container. Nothing else is required on the host.
    run the configurator:
 
    ```sh
-   git clone https://github.com/raykavin/devcontainer-elixir.git my-service
+   git clone https://github.com/raykavin/devcontainer-rust.git my-service
    cd my-service
    rm -rf .git
    make init
@@ -70,8 +70,8 @@ container. Nothing else is required on the host.
    and its volumes are named after them.
 
 2. Answer the questions (Enter accepts the default shown in brackets). The
-   steps run in this order: project name, Elixir and OTP pair, timezone and
-   Phoenix generator (`init-project`); Git identity, remote and initial branch (`init-git`);
+   steps run in this order: project name, Rust version and timezone
+   (`init-project`); Git identity, remote and initial branch (`init-git`);
    whether to install Claude Code and ECC, and which Claude Code add-ons you
    want (`init-ai`, section 7); the Ruflo profile (`init-ruflo`). Each step
    saves its answers when it finishes. Where each answer is stored: README,
@@ -83,8 +83,8 @@ container. Nothing else is required on the host.
    Reopen in Container**.
 
 4. Wait for the first build. The container runs `make setup`, which
-   configures Git, the AI tooling, Ruflo, private dependencies, Hex and rebar3,
-   and the shell; follow its progress in the terminal
+   configures Git, the AI tooling, Ruflo, private dependencies, the locked
+   crates and the shell; follow its progress in the terminal
    VS Code opens. It takes a few minutes the first time; later rebuilds reuse
    the cached volumes and skip what is already installed. Steps, order and
    dependencies: README, [Initialization and setup](README.md#initialization-and-setup).
@@ -92,13 +92,13 @@ container. Nothing else is required on the host.
 5. Check the environment in the container terminal:
 
    ```sh
-   elixir --version
-   mix hex.info
+   rustc --version
+   cargo deny --version
    make help
    claude --version        # if you chose Claude Code or ECC
    ```
 
-6. Create the Mix project (section 6) and finish the manual steps: tokens in
+6. Create the Cargo project (section 6) and finish the manual steps: tokens in
    `.devcontainer/.env.local` (section 4) and the Claude Code sign-in
    (section 7).
 
@@ -109,13 +109,13 @@ current values as defaults and edits only its own files:
 
 | To change | On the host | Then |
 | --- | --- | --- |
-| Project name, Elixir and OTP pair, timezone, Phoenix | `make init-project` | Rebuild the container; after a new pair also `make clean` |
+| Project name, Rust version, timezone | `make init-project` | Rebuild the container |
 | Git identity, remote, initial branch | `make init-git` | Rebuild the container |
 | Claude Code, ECC, add-ons | `make init-ai` | Rebuild, or `make ai-setup` in the container for new add-ons |
 | Ruflo profile | `make init-ruflo` | `make ruflo-setup` in the container |
 | Check the current values | `make init-summary` | — |
 
-Inside the container, re-run a setup step the same way: `make setup-elixir`,
+Inside the container, re-run a setup step the same way: `make setup-rust`,
 `make setup-private`, `make ai-setup` or the whole `make setup`. Finished work
 is skipped.
 
@@ -129,7 +129,7 @@ make init-git    # creates .devcontainer/.env.local and asks for your Git identi
 ```
 
 `make init-git` changes only your gitignored `.env.local`; the project's
-versioned choices (Elixir and OTP pair, AI tooling, Ruflo profile) stay as committed.
+versioned choices (Rust version, AI tooling, Ruflo profile) stay as committed.
 To create the file by hand instead:
 `cp .devcontainer/.env.example .devcontainer/.env.local`, then edit it.
 
@@ -150,12 +150,12 @@ it; `.devcontainer/.env.example` is the versioned template.
 
 | Variable | Used for |
 | --- | --- |
-| `PROJECT_NAME` | Default application name of `make new`, in snake_case |
+| `PROJECT_NAME` | Default crate name of `make new`, in lowercase |
 | `TZ` | Container timezone |
 | `GIT_CONFIG_DEV_USERNAME`, `GIT_CONFIG_DEV_EMAIL` | `git config --global user.name/user.email` |
 | `GIT_REPO_ADDRESS`, `GIT_INIT_DEFAULT_BRANCH` | `origin` remote and initial branch |
 | `GIT_PRIVATE_HOST`, `GIT_CONFIG_TOKEN` | Private Git dependencies over HTTPS (both required) |
-| `HEX_ORGANIZATION`, `HEX_ORGANIZATION_KEY` | Packages of a private Hex organization (both required) |
+| `CARGO_REGISTRIES_<NAME>_INDEX`, `CARGO_REGISTRIES_<NAME>_TOKEN` | Private Cargo registry, read by Cargo itself |
 | `AI_VEGA_SCOPE` | Optional: `frontend` or `backend` role for `make ai-vega` |
 | `GITHUB_PERSONAL_ACCESS_TOKEN`, `CONTEXT7_API_KEY` | Optional MCP servers |
 
@@ -169,29 +169,32 @@ Rules:
 
 ### Private dependencies
 
-`make setup-private` (`.devcontainer/setup/private.sh`) runs on container
-creation. Each part skips itself when its variables are not set.
+- **Git dependencies.** `make setup-private` (`.devcontainer/setup/private.sh`)
+  runs on container creation and skips itself when `GIT_PRIVATE_HOST` or
+  `GIT_CONFIG_TOKEN` is not set. Git then authenticates with your token on
+  `https://<GIT_PRIVATE_HOST>/`, and Cargo fetches through the Git command. Use
+  a read-only token.
+- **Cargo registry.** No step is needed: Cargo reads the two variables. For a
+  registry named `company` set `CARGO_REGISTRIES_COMPANY_INDEX` and
+  `CARGO_REGISTRIES_COMPANY_TOKEN`, then use
+  `my-crate = { version = "1", registry = "company" }`.
+- **Policy.** Add the host or registry under `[sources]` in `deny.toml`;
+  `make security` rejects unknown ones.
 
-- **Git dependencies.** Git authenticates with your token on
-  `https://<GIT_PRIVATE_HOST>/`. Use a read-only token.
-- **Hex organization.** Hex exchanges the organization key for a token that
-  lasts about 25 minutes. Run `make setup-private` again before fetching new
-  private packages, or sign in once with `mix hex.user auth`, which Hex
-  recommends for development.
-
-Credentials are written only to the container's Git and Hex configuration,
-never to the repository.
+Credentials stay in `.env.local` and the container's Git configuration, never in
+the repository. `make build` has no access to them: a production build with
+private crates needs a [build secret](https://docs.docker.com/build/building/secrets/)
+in `Dockerfile`, never a build argument.
 
 ### Application configuration
 
-- `config/config.exs`, `dev.exs`, `test.exs` and `prod.exs` hold build-time
-  settings. They are compiled into a release: never put secrets there.
-- `config/runtime.exs` reads environment variables at boot, in development and
-  in releases. `mix new` does not create it; add it with the first setting.
+- Read environment variables once at startup into a typed struct, validate them
+  and stop with a message that names the variable.
 - Development values go in `.devcontainer/.env.local`. A gitignored
-  `config/*.secret.exs` is possible for settings that do not fit a variable.
+  `config/*.secret.*` file is possible for settings that do not fit a variable.
+- Never use `env!` for settings: the value is compiled into the binary.
 - Add new settings with `/add-config` in Claude Code, or by hand following
-  `.claude/rules/elixir.md` ("Configuration").
+  `.claude/rules/rust.md` ("Configuration").
 
 ## 5. Daily development
 
@@ -202,33 +205,29 @@ root.
 | --- | --- |
 | Compile, warnings as errors | `make compile` |
 | Format | `make format`; check only: `make format-check` |
-| Run tests | `make test`; one test: `make test ARGS="test/my_app_test.exs:12"` |
-| Coverage | `make coverage` (HTML report in `cover/`) |
-| Static analysis | `make lint` (Credo) |
-| Type analysis | `make dialyzer` |
-| Vulnerable packages, Phoenix security | `make security` |
-| Everything above | `make check` |
-| Run the application | `make run` |
-| Interactive shell | `make iex`; `recompile()` loads changed code |
+| Run tests | `make test`; by name: `make test ARGS="greets"` |
+| Coverage | `make coverage` (HTML report in `target/llvm-cov/html/`) |
+| Static analysis | `make lint` (Clippy) |
+| Documentation | `make doc` (HTML in `target/doc/`) |
+| Vulnerable crates, licenses, sources | `make security` |
+| Everything above except coverage | `make check` |
+| Run the application | `make run`; with arguments: `make run ARGS="--help"`; one of several binaries: `BIN=name` |
 | Fetch or update dependencies | `make deps` · `make deps-update` |
+| Add a dependency | `cargo add serde --features derive` |
 | Remove build artifacts | `make clean` |
-| Debug | VS Code **Run and Debug**: application, Phoenix server, all tests or the current test file |
+| Debug | VS Code **Run and Debug**, or **Debug** above a `main` function or test |
 
 Notes:
 
-- `make run` starts `mix phx.server` when Phoenix is in `mix.lock`, otherwise
-  `mix run --no-halt`. A library or CLI has nothing to keep running.
-- The first `make dialyzer` builds the PLTs and takes about two minutes for a
-  small project; Phoenix projects take longer. The Erlang and Elixir PLTs are
-  kept in `~/.mix` and reused by every project with the same toolchain.
-- ElixirLS compiles itself the first time VS Code opens, which takes a minute
-  or two. The result is also kept in `~/.mix`.
-- When debugging, set the module pattern to your application (`MyApp.*`).
-  Interpreting every dependency is slow.
-- Port 4000 is published on the host's loopback interface. A server must
-  listen on `0.0.0.0` inside the container to be reachable; `make new` changes
-  this in the Phoenix `config/dev.exs`.
-- VS Code **Tasks: Run Task** offers tests, checks, IEx and the AI sessions.
+- `ARGS` goes to the program in `make run` and to `cargo test` in `make test`.
+  After `--` it reaches the test binary: `make test ARGS="-- --nocapture"`.
+- rust-analyzer checks with Clippy on save and builds in its own directory inside
+  `target/`, so it does not block the terminal. This uses more disk space; `make
+  clean` frees it.
+- The first `make security` downloads the advisory database to `~/.cargo`.
+- Port 8080 is published on the host's loopback interface. A server must listen
+  on `0.0.0.0` inside the container to be reachable.
+- VS Code **Tasks: Run Task** offers tests, checks and the AI sessions.
   To bind a key, add this to your user `keybindings.json`:
 
   ```json
@@ -242,26 +241,31 @@ boundaries"). A typical feature touches, in order:
 
 | Step | Location |
 | --- | --- |
-| Rules on data, as pure functions | `lib/<app>/<context>/` |
-| Schema and migration, with a database | `lib/<app>/<context>/`, `priv/repo/migrations/` |
-| Public API of the area | `lib/<app>/<context>.ex` |
-| Process, when state or concurrency needs one | `lib/<app>/<context>/`, started in `application.ex` |
-| Client of an external service | `lib/<app>/<service>/` |
-| Route, controller or LiveView, with Phoenix | `lib/<app>_web/` |
-| Tests | `test/`, mirroring `lib/` |
+| Types and rules, as pure functions | `src/<area>.rs` or `src/<area>/` |
+| Migration and queries, with a database | `migrations/`, storage module of the area |
+| Public operation of the area | `src/<area>.rs`, exported in `src/lib.rs` when needed |
+| Task, when work runs concurrently | The area's module; started and awaited from `main.rs` |
+| Client of an external service | `src/<service>.rs` |
+| Route or command | `src/http/`, `src/cli.rs` |
+| Page or component | `frontend/`, `templates/` |
+| Tests | Next to the code, and `tests/` for the public API |
+
+In a workspace the same layout repeats inside `crates/<crate>/`.
 
 ```mermaid
 flowchart TD
-    E["Entry points: web, CLI, message consumer"] --> C["Contexts: public API"]
-    C --> F["Pure functions and structs"]
-    C --> P["Supervised processes"]
-    C --> I["Integrations and storage"]
-    P --> F
-    S["Application supervisor"] -.->|starts and restarts| P
+    M["main: settings, wiring, shutdown"] --> E["Entry points: HTTP, CLI, message consumer"]
+    E --> D["Domain: types and rules"]
+    M --> T["Owned tasks"]
+    T --> D
+    I["Storage and external clients"] --> D
+    M --> I
 ```
 
-Before writing infrastructure code, check what the standard library, OTP and
-the present dependencies provide (`.claude/docs/libraries.md`).
+Arrows point to what a part depends on: the domain depends on nothing else.
+
+Before writing infrastructure code, check what the standard library and the
+present dependencies provide (`.claude/docs/libraries.md`).
 
 ### Definition of done
 
@@ -274,49 +278,50 @@ are in `AGENTS.md` ("Working agreement").
 Run `/bootstrap-project` in Claude Code, or follow
 `.claude/skills/bootstrap-project/checklist.md` by hand.
 
-The template starts with a Hello World application in `lib/` and `test/`. Use
-`make run`, `make iex` and `make check` to confirm that the environment works.
-`make new` then replaces it with the type you choose:
+The template starts with a Hello World application in `src/` and `tests/`. Use
+`make run` and `make check` to confirm that the environment works. `make new`
+then replaces it with the type you choose:
 
 | You are building | Command in the container |
 | --- | --- |
 | Service, worker, event processor or AI agent platform | `make new` |
+| CLI | `make new` |
 | Library | `make new TYPE=lib` |
-| JSON API with Phoenix | `make new TYPE=phoenix ARGS="--no-html --no-assets"` |
-| Web application with LiveView | `make new TYPE=phoenix` |
-| Phoenix without a database | `make new TYPE=phoenix ARGS="--no-ecto"` |
-| Several applications versioned together | `make new TYPE=umbrella` |
-| Umbrella with Phoenix | `make new TYPE=phoenix ARGS="--umbrella"` |
-| CLI | `make new TYPE=lib`, then the steps below |
+| Several crates versioned together | `make new TYPE=workspace` |
 
 Then run `make check`.
 
 `make new` deletes the starter only while its files are unchanged. After you
 edit it, the command stops and changes nothing: either continue from the
-starter and rename `my_app` and `MyApp`, or move your files elsewhere first.
+starter and rename `my-app` and `my_app`, or move your files elsewhere first.
 The `LICENSE` file covers the template; choose the license of your project.
 
-**Umbrella.** Add applications with `cd apps && mix new billing --sup`. Quality
-tools live in the root `mix.exs`. `make release` needs the releases declared
-there:
+**Web service.** Add a framework to an application, for example:
 
-```elixir
-releases: [platform: [applications: [billing: :permanent]]]
+```sh
+cargo add axum serde_json
+cargo add tokio --features rt-multi-thread,macros,net,signal
+cargo add serde --features derive
 ```
 
-`mix test --cover` fails under 90% by default. `make new` removes that
-threshold for the applications it creates; copy the `test_coverage` line to
-applications you add later.
+`.claude/docs/web-patterns.md` has a router with error mapping, authentication
+extractor, graceful shutdown and tests. Listen on `0.0.0.0:8080` and add a
+`/health` route for `HEALTHCHECK_URL`.
 
-**CLI.** Add `escript: [main_module: MyApp.CLI]` to `project/0`, write
-`MyApp.CLI.main/1` with `OptionParser` and build with `mix escript.build`. The
-target machine needs Erlang/OTP. Ship a release when it does not have it.
+**CLI.** `cargo add clap --features derive`. `make release` builds the binary;
+it runs on Linux systems with the same or a newer glibc than Debian 13.
 
-**Phoenix.** Set the database host in `config/dev.exs`; `localhost` is the dev
-container itself. Then run `mix setup` and `make run`. With HTML pages,
-`make security` (and so `make check`) fails until the browser pipeline defines
-a Content-Security-Policy. That is a real finding: choose a policy that fits
-the application, for example with `put_secure_browser_headers/2`.
+**Workspace.** Add crates with `cargo new --lib crates/billing`. They inherit the
+version, edition, `publish = false` and lints from the root `Cargo.toml`. With
+several binaries pass `BIN=<name>` to `make run` and `make build`.
+
+**Library.** To publish it, remove `publish = false` and add `license`,
+`description` and `repository` to `Cargo.toml`. `cargo publish` asks for approval
+in Claude Code.
+
+**Web interface in Rust.** Add the `wasm32-unknown-unknown` target in
+`.devcontainer/Dockerfile` and the build tool of your framework (`trunk`, `dx` or
+`cargo-leptos`), then create the application in `frontend/`.
 
 ## 7. Work with Claude Code
 
@@ -355,13 +360,13 @@ Otherwise Polaris delegates Nash's review to the existing `code-reviewer`
 subagent on demand. Use one review route per revision.
 
 Polaris coordinates with Sonnet and the Opus advisor. Sirius owns the
-backend: contexts, OTP processes, persistence, integrations and JSON APIs.
-Vega owns the web interface: LiveView, components, templates and assets. In a
+backend: domain, async tasks, persistence, integrations and HTTP handlers.
+Vega owns the web interface: `frontend/`, or templates and static assets. In a
 project without one, Vega is a second backend writer for adapters,
 persistence and integrations. Set `AI_VEGA_SCOPE` to `frontend` or `backend`
 to override the detection, for example before the first page exists. Each writer gets a fresh
-`--worktree` based on local HEAD, without `deps/` or `_build/`, so it fetches
-and compiles the locked dependencies first. Uncommitted changes stay in the main
+`--worktree` based on local HEAD, without `target/`, so its first build
+compiles every dependency. Uncommitted changes stay in the main
 checkout. Rigel and Nash use that checkout without direct editing or
 delegation tools. They retain Bash, so their instructions limit its use
 to testing and inspection for Rigel and read-only inspection for Nash.
@@ -370,7 +375,7 @@ In Polaris, run `/list-agents` and confirm the local names and working
 directories. Then try the following request.
 
 ```text
-/orchestrate sessions Implement the agreed order search in its context and the LiveView that shows it, then check the acceptance criteria and review the diff.
+/orchestrate sessions Implement the agreed order search endpoint and the page that shows it, then check the acceptance criteria and review the diff.
 ```
 
 Polaris sends the agreed contract, task ID, baseline, owned paths and checks
@@ -410,7 +415,7 @@ hyphen. For individual work, `make ai` has no profile or roster.
 Start `make ai`. Try `/orchestrate pipeline Trace the event flow and verify the contract`
 for dependent stages. Use `/orchestrate workers Implement two independent message consumers`
 after agreeing on the shared contracts and tests. The coordinator checks
-the current commit, assigns exact files to `elixir-implementer` or
+the current commit, assigns exact files to `rust-implementer` or
 `frontend-implementer` and inspects the worktrees before integration. Uncommitted inputs stay in
 the main session. The coordinator runs the combined checks there.
 
@@ -436,7 +441,7 @@ From the project root inside the container, run `make ai`. It starts
 `claude --model sonnet --advisor opus` for this session. Sonnet edits files,
 runs checks and can ask Opus for guidance on a difficult decision. `Explore`
 uses Haiku for file searches. In a project built from this template,
-ask it to locate a behaviour, its implementations and its callers and return
+ask it to locate a trait, its implementations and its callers and return
 file and line references.
 
 To use the same models when starting from VS Code, merge these two keys
@@ -468,12 +473,12 @@ Type `/` in Claude Code to list them.
 
 | Use | Type |
 | --- | --- |
-| Implement a feature end to end | `/implement-feature Add a supervised importer that retries failed files with backoff` |
-| Fix a bug test-first | `/fix-issue The session process loses its state when a tool call times out` |
+| Implement a feature end to end | `/implement-feature Add an importer that retries failed files with backoff` |
+| Fix a bug test-first | `/fix-issue The worker stops silently when a request times out` |
 | Review pending changes | `/review-changes` (or `/review-changes main..HEAD`, or file paths) |
-| Add tests | `/add-tests lib/my_app/billing.ex` |
-| Hand-written double of a behaviour | `/add-mock MyApp.Mailer` |
-| New configuration setting | `/add-config IMPORT_CONCURRENCY integer parallel imports, default 10, optional` |
+| Add tests | `/add-tests src/billing.rs` |
+| Hand-written double of a trait | `/add-mock Mailer` |
+| New configuration setting | `/add-config IMPORT_CONCURRENCY usize parallel imports, default 10, optional` |
 | Dependency audit | `/audit-deps` |
 | Run the definition-of-done checks | `/validate` |
 | Bootstrap the template | `/bootstrap-project` |
@@ -492,7 +497,7 @@ method: README, [Add-ons](README.md#add-ons)). See what you have with
 
 | Add-on | How to use it | Notes for this repository |
 | --- | --- | --- |
-| `ponytail` | Always on. `/ponytail lite\|full\|ultra\|off` changes the level; `/ponytail-review` reviews the current diff, `/ponytail-audit` the whole repository | Aims for the smallest change that solves the task and prefers what the project already has and the standard library, which matches the rule in `.claude/rules/elixir.md`. Its band (cost, tokens, agent time above the prompt) shows in the terminal CLI, not in the VS Code panel; `/ponytail band` hides it. Task data stays local in `~/.config/ponytail/band/`; no webhook is configured |
+| `ponytail` | Always on. `/ponytail lite\|full\|ultra\|off` changes the level; `/ponytail-review` reviews the current diff, `/ponytail-audit` the whole repository | Aims for the smallest change that solves the task and prefers what the project already has and the standard library, which matches the rule in `.claude/rules/rust.md`. Its band (cost, tokens, agent time above the prompt) shows in the terminal CLI, not in the VS Code panel; `/ponytail band` hides it. Task data stays local in `~/.config/ponytail/band/`; no webhook is configured |
 | `grill-me` | `/grill-me` before `/implement-feature`, to settle open decisions | Asks in rounds, with a recommended answer for each question, and looks up in the code what it can answer itself |
 | `caveman` | `/caveman` or "caveman mode"; "stop caveman" or "normal mode" to go back | Shortens prose only: code, commands, paths and error messages stay exact. Off until you call it |
 | `agent-browser` | Ask Claude to open a page, check a UI or take a screenshot. The CLI is on your PATH too: `agent-browser open example.com`, `agent-browser snapshot -i`, `agent-browser close` | Its skill tells Claude to prefer it over other web tools, so Claude may open a browser where a plain fetch would do; say so if you want otherwise. Chrome is downloaded again on each new container |
@@ -547,10 +552,10 @@ selection after resuming. Ponytail, Caveman and ECC remain optional.
 
 | Behavior | Examples |
 | --- | --- |
-| Runs without asking | `mix compile`, `mix test`, `mix format --check-formatted`, Credo, Dialyzer, Sobelow, dependency queries, the matching `make` targets, read-only Git |
-| Asks first | `git push`, `git reset --hard`, `git clean`, `make build/deploy`, `mix ecto.drop/reset/rollback`, `mix hex.publish`, installing archives or escripts, and write options of the commands above: `mix credo gen.*`, `mix sobelow --mark-skip-all`, `git diff/log/show --output` |
-| Denied | Reading `.devcontainer/.env.local`, `config/*.secret.exs`, `.env*` |
-| Blocked by the hook | `--no-verify`, deleting `~/.mix`, `~/.hex`, `~/.claude` or `.git`, printing secret files |
+| Runs without asking | `cargo check/build/test/clippy/doc`, `cargo fmt --check`, `cargo deny check`, dependency queries, the matching `make` targets, read-only Git |
+| Asks first | `git push`, `git reset --hard`, `git clean`, `make build/deploy`, `cargo publish/yank/login/install`, destructive `sqlx` and `diesel` commands, and write options of the commands above: `cargo clippy --fix`, `--target-dir`, `git diff/log/show --output` |
+| Denied | Reading `.devcontainer/.env.local`, `config/*.secret.*`, `.env*`, Cargo credentials |
+| Blocked by the hook | `--no-verify`, deleting `~/.cargo`, `~/.claude` or `.git`, printing secret files |
 
 When the hook blocks a command, Claude explains why it needed it. If you
 agree, run the command yourself. Personal permission tweaks go in
@@ -559,20 +564,16 @@ agree, run the command yourself. Personal permission tweaks go in
 
 ### MCP servers
 
-None is active by default. The most useful one here is `elixir-ls`, the MCP
-server inside ElixirLS (definitions, docs, types and module dependencies, no
-credentials):
+None is active by default. `.mcp.example.json` has GitHub and Context7: follow
+README, [MCP servers](README.md#mcp-servers), and check with `/mcp` inside Claude
+Code.
 
-1. Set `elixirLS.mcpEnabled` to `true` in the VS Code settings of the container
-   and restart ElixirLS. It listens on port 3789 while the window is open.
-2. Register it for yourself:
+For Rust code intelligence install the official plugin once per developer. It uses
+the `rust-analyzer` of the image:
 
-   ```sh
-   claude mcp add-json elixir-ls "$(jq -c '.mcpServers["elixir-ls"]' .mcp.example.json)" --scope local
-   ```
-
-To share it with the team, or to enable GitHub or Context7, follow README,
-[MCP servers](README.md#mcp-servers). Check with `/mcp` inside Claude Code.
+```sh
+claude plugin install rust-analyzer-lsp@claude-plugins-official
+```
 
 ### Other agents
 
@@ -607,8 +608,8 @@ enabling it, and section 9 for how to use it here.
 [ECC](https://github.com/affaan-m/ECC) is a generic, multi-language plugin
 (version 2.2.3: 72 agents, 328 skills, 99 commands, plus hooks). Nothing in
 the repository has to change to use it: once installed, all of it is
-available under the `ecc:` namespace. Only a few pieces matter for an
-Elixir project, and some of them conflict with this repository's rules.
+available under the `ecc:` namespace. Only a few pieces matter for a
+Rust project, and some of them conflict with this repository's rules.
 
 ### Recommended daily workflow
 
@@ -618,13 +619,13 @@ preferences. Keep project guardrails active.
 
 | Task | Workflow |
 | --- | --- |
-| Small bug or feature | Existing code, standard library and OTP first; minimal coherent change; native validation |
-| Complex or cross-context feature | Plan mode or ECC planning; implementation; targeted review; validation |
+| Small bug or feature | Existing code, standard library first; minimal coherent change; native validation |
+| Complex or cross-module feature | Plan mode or ECC planning; implementation; targeted review; validation |
 | Substantial diff | Native review; Ponytail simplicity review if available; an ECC specialist only for a concrete gap |
 | Repository simplification | Explicit Ponytail audit; agree on scope; implement and validate |
 
-Preserve public contracts, boundaries, error semantics, supervision and
-tests. Do not introduce processes or layers
+Preserve public contracts, boundaries, error semantics, cancellation and
+tests. Do not introduce an async runtime or layers
 into libraries or CLI projects without a requirement. Skip unrelated
 language specialists. Use `/context` to inspect usage, `/compact`
 at logical milestones and `/clear` between independent tasks after retaining
@@ -672,8 +673,8 @@ limitation and review directly.
 
 | Component | How |
 | --- | --- |
-| Commands and skills | Type `/ecc:<name>`, e.g. `/ecc:plan "Add customer import"` |
-| Subagents | Claude may delegate to them based on their description. Ask explicitly with `@agent-ecc:<name>` or "use the ecc:planner agent" |
+| Commands and skills | Type `/ecc:<name>`, e.g. `/ecc:rust-review`, `/ecc:plan "Add customer import"` |
+| Subagents | Claude may delegate to them based on their description. Ask explicitly with `@agent-ecc:<name>` or "use the ecc:rust-reviewer agent" |
 | Hooks | Run automatically in every session, alongside the project's hook |
 
 The prefix keeps ECC apart from the repository: `code-reviewer` is the
@@ -686,23 +687,24 @@ Start with the repository's own tool; use ECC as a complement.
 | Need | Repository first | ECC complement |
 | --- | --- | --- |
 | Plan a large change | Plan mode, then `/implement-feature` | `/ecc:plan "<feature>"`: a written plan from the `planner` agent before any code |
-| Review changes | `/review-changes` | The generic `ecc:code-reviewer` agent for a second opinion |
-| Fix compile or analysis errors | `/validate` to see the failures | Rarely needed: compiler, Credo and Dialyzer messages name the cause |
-| Test patterns | `/add-tests`, `/fix-issue` | Generic TDD guidance; ExUnit specifics are in `.claude/rules/testing.md` |
-| Elixir idioms, OTP | `.claude/rules/elixir.md`, `.claude/rules/otp.md` | Check `/ecc:` for Elixir entries in your installed version; ECC focuses on other languages |
+| Review changes | `/review-changes` | `/ecc:rust-review` (agent `rust-reviewer`) for a second opinion |
+| Fix compile or borrow checker errors | `/validate` to see the failures | `/ecc:rust-build` (agent `rust-build-resolver`): small fixes until the build passes |
+| Test patterns | `/add-tests`, `/fix-issue` | `/ecc:rust-test`, skill `rust-testing` |
+| Rust idioms | `.claude/rules/rust.md`, `.claude/rules/concurrency.md` | Skill `rust-patterns` |
 
 ### Conflicts and which side wins
 
 The repository's `AGENTS.md`, `CLAUDE.md` and `.claude/rules/` win when ECC
 says something different; `CLAUDE.md` tells Claude so. Known differences:
 
-- **Coverage.** ECC's `tdd-guide` agent aims for 80%+ coverage. This repository has no coverage gate unless a task asks for one
+- **Coverage.** `/ecc:rust-test` and the `tdd-guide` agent aim for 80%+ coverage. This repository has no coverage gate unless a task asks for one
   (`.claude/rules/testing.md`); treat the number as a suggestion.
-- **Proactive agents.** The descriptions of `code-reviewer`, `planner` and `tdd-guide` ask Claude to use them proactively. If Claude
+- **Proactive agents.** The descriptions of `rust-reviewer`, `code-reviewer`, `planner` and `tdd-guide` ask Claude to use them proactively. If Claude
   delegates to them where you expected the repository's workflow, name the
   tool you want (`/implement-feature`, `/review-changes`).
-- **Architecture.** ECC's patterns are generic and often assume classes, mutable
-  state or mocks. Follow `AGENTS.md` and `.claude/rules/otp.md`.
+- **Architecture.** ECC's patterns are generic and don't know this project's
+  boundaries, and may suggest crates that it does not use. Follow `AGENTS.md` and
+  `.claude/docs/libraries.md`.
 - **Rule packs.** Don't copy ECC's `common` rule pack into `~/.claude/rules`
   (README, [AI tooling](README.md#ai-tooling)).
 
@@ -767,38 +769,39 @@ make build PROJECT_NAME=my-service VERSION=1.2.0   # image my-service:1.2.0
 make deploy PROJECT_NAME=my-service VERSION=1.2.0  # docker push my-service:1.2.0
 ```
 
-- The image is built with the Elixir and OTP pair selected for the dev
-  container. It contains a release, so it needs neither Elixir nor Erlang.
+- The image is built with the Rust version selected for the dev container and
+  contains one binary, without the toolchain.
+- With several binaries select one: `make build BIN=worker PROJECT_NAME=...`.
 - `make deploy` pushes the image name as built, which targets Docker Hub. For
   another registry include it in `PROJECT_NAME` in both commands
   (`.claude/skills/deploy/deploy-config.md`).
-- Pass settings as environment variables. Set `RELEASE_COOKIE` too: the cookie
-  generated by `mix release` is stored in the image. A Phoenix example:
+- Pass settings as environment variables and program arguments after the image:
 
   ```sh
-  docker run --rm -p 4000:4000 \
-    -e RELEASE_COOKIE -e SECRET_KEY_BASE -e PHX_HOST=example.com \
-    my-service:1.2.0
+  docker run --rm -p 8080:8080 \
+    -e DATABASE_URL -e HEALTHCHECK_URL=http://localhost:8080/health \
+    my-service:1.2.0 serve
   ```
 
-- The health check asks the running node for its process ID, which works for
-  any application. Set `HEALTHCHECK_URL` (e.g. `http://localhost:4000/health`)
-  to check an HTTP endpoint. It is required with `RELEASE_DISTRIBUTION=none`.
-- Other release commands: `docker run --rm my-service:1.2.0 eval "..."` and
-  `docker exec -it <container> /app/bin/app remote`.
-- `RELEASE_NAME=... make build` selects one of several releases.
-- To try the release without an image, run `make release` in the dev container.
+- The health check requests `HEALTHCHECK_URL`. Without it a running process counts
+  as healthy, which is enough for workers but not for HTTP services.
+- Handle SIGTERM to finish running work (`.claude/docs/concurrency-patterns.md`).
+  Without a handler the process stops at once.
+- Every source change recompiles the dependencies in the image; only downloads are
+  cached. For large projects consider
+  [cargo-chef](https://github.com/LukeMathWalker/cargo-chef) in `Dockerfile`.
+- To try the optimized binary without an image, run `make release` in the dev
+  container.
 - In Claude Code, `/deploy` runs the pre-flight checks and asks before
   building or pushing.
 
 ## 12. Persistent data and resets
 
-Four named volumes survive rebuilds:
+Three named volumes survive rebuilds:
 
 | Volume | Mounted at | Holds |
 | --- | --- | --- |
-| `mix_home` | `/home/vscode/.mix` | One directory per toolchain with Hex, rebar3, `phx_new`, Dialyzer PLTs and the compiled ElixirLS |
-| `hex_home` | `/home/vscode/.hex` | Downloaded packages and Hex authentication |
+| `cargo_home` | `/home/vscode/.cargo` | Downloaded crates, advisory database, `cargo install` binaries, Cargo credentials |
 | `ruflo_data` | `/home/vscode/.ruflo-project` | Ruflo CLI and memory, empty while the profile is `off` |
 | `claude_code` | `/home/vscode/.claude` | Claude Code credentials, settings, history, plugins |
 
@@ -806,8 +809,8 @@ Four named volumes survive rebuilds:
 - Full reset: close VS Code, find the project's volumes with
   `docker volume ls` (their names start with the Compose project name) and
   remove them with `docker volume rm`. You will need to sign in to Claude
-  Code again, and archives, packages and PLTs will be created again.
-- Directories of toolchains you no longer use can be removed from `~/.mix`.
+  Code again, and crates will be downloaded again.
+- `target/` is in the project directory; `make clean` removes it.
 - Free disk space used by old image layers: `docker builder prune` on the
   host.
 
@@ -817,7 +820,7 @@ Four named volumes survive rebuilds:
 | --- | --- |
 | Container doesn't start; Compose says `.env.local` is not found | Create it: `cp .devcontainer/.env.example .devcontainer/.env.local` |
 | Changed `.env.local` but nothing changed | Run **Dev Containers: Rebuild Container**; env files are read when the container is created |
-| Port 4000 already allocated | Another container from this template is running. Stop it or change the published port in `docker-compose.yml` |
+| Port 8080 already allocated | Another container from this template is running. Stop it or change the published port in `docker-compose.yml` |
 | Build log shows "AI tooling setup incomplete" | Usually network or proxy. Fix it and run `make ai-setup`; the rest of the container works |
 | `make ai-setup` fails while installing Node.js | `.devcontainer/setup/node.sh` downloads Node.js from nodejs.org (the orchestration checks, ECC and add-ons need it; add-ons need 22.20 or later). Allow access to nodejs.org through your proxy and retry |
 | agent-browser can't start Chrome | Run `agent-browser install --with-deps` again; it reinstalls the browser and its system libraries |
@@ -826,14 +829,16 @@ Four named volumes survive rebuilds:
 | `claude mcp list` warns `Missing environment variables` | Set the variable in `.devcontainer/.env.local` and rebuild |
 | ECC's `chrome-devtools` MCP server shows as failed | Expected: it needs Chrome and `npx`, which this container doesn't have. Harmless |
 | A Bash command was blocked by `validate-bash.sh` | Intended guardrail (section 7). Run the command yourself if you really need it |
-| `make ...` says there is no `mix.exs` | Create the project with `make new` (section 6) |
-| `make new` says `mix.exs` already exists | The starter was changed or a project exists; see section 6 |
-| A private package is not found or returns 403 | Run `make setup-private`; the Hex token lasts about 25 minutes. Check the variables in section 4 |
-| Strange compile errors after changing the Elixir and OTP pair | Rebuild the container, then `make clean`. If a package with native code still fails, delete `deps/` and run `make deps` |
-| The Phoenix page does not open on the host | The endpoint must listen on `0.0.0.0` in `config/dev.exs`; `make new` sets it |
-| Phoenix cannot connect to the database | `localhost` is the dev container. Use the service or host name of the database |
-| `make security` reports a missing Content-Security-Policy | A real finding in new Phoenix projects: define a policy (section 6) |
-| ElixirLS shows nothing for a while | It compiles itself on the first start. Follow the "ElixirLS" output channel |
-| `make release` fails in an umbrella | Declare `releases:` in the root `mix.exs` (section 6) |
-| Container creation stops with an error from `make setup` | A required step failed (Git, private access, Hex and dependencies, shell). Fix the cause and run `make setup`, or only the failed step, in the container terminal |
+| `make ...` says there is no `Cargo.toml` | Create the project with `make new` (section 6) |
+| `make new` says `Cargo.toml` already exists | The starter was changed or a project exists; see section 6 |
+| `make security` reports an unlicensed crate | Your own crate has no `license`: add one, or `publish = false` |
+| `make security` rejects a license or source | Decide whether to accept it, then add it to `deny.toml` with a reason |
+| `make security` reports an advisory | Update the crate (`cargo update -p <crate>`). Ignore it only with a reason in `deny.toml` |
+| A crate fails to build and mentions `pkg-config`, a header or `cmake` | Install the system library in `.devcontainer/Dockerfile` and in both stages of `Dockerfile`, or enable the crate's bundled or rustls feature |
+| The production binary stops with "error while loading shared libraries" | Add the library to the runtime stage of `Dockerfile` |
+| `could not determine which binary to run` | Pass `BIN=<name>`, or set `default-run` in `Cargo.toml` |
+| The server is not reachable on the host | It must listen on `0.0.0.0:8080`, not on `127.0.0.1` |
+| `Blocking waiting for file lock on build directory` | Another Cargo command is running; it continues when that one ends |
+| A component or target added with `rustup` disappeared | The toolchain is part of the image: add it in `.devcontainer/Dockerfile` |
+| Container creation stops with an error from `make setup` | A required step failed (Git, private access, dependencies, shell). Fix the cause and run `make setup`, or only the failed step, in the container terminal |
 | `make setup-...` says it runs inside the dev container | Setup targets change global Git and system settings, so they refuse to run on the host. Use `make init` there |
