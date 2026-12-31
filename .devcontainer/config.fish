@@ -3,11 +3,6 @@
 # Enable auto-cd
 set -g fish_auto_cd 1
 
-# Escripts installed with `mix escript.install`
-if set -q MIX_HOME
-    set -x PATH $PATH $MIX_HOME/escripts
-end
-
 # Prompt (only when tide is installed: fisher install IlanCosman/tide@v6)
 if status --is-interactive; and functions -q tide
     tide configure --auto
@@ -25,11 +20,11 @@ alias gc="git commit -m"
 alias gp="git push"
 alias gl="git log --oneline --graph --decorate"
 
-# Elixir
-alias mc="mix compile"
-alias mt="mix test"
-alias mf="mix format"
-alias im="iex -S mix"
+# Rust
+alias cb="cargo build"
+alias cr="cargo run"
+alias ct="cargo test"
+alias ccl="cargo clippy --all-targets"
 
 # Z (for fast navigation, only when z is installed: fisher install jethrokuan/z)
 if functions -q z

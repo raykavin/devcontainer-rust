@@ -10,18 +10,17 @@ services:
       context: .
       target: development
       args:
-        ELIXIR_OTP: "1.20-otp-29"
+        RUST_VERSION: "1.101"
         TZ: "America/Belem"
     networks:
       - devnet
     # Published on the host loopback interface only
     ports:
-      - "127.0.0.1:4000:4000"
+      - "127.0.0.1:8080:8080"
     volumes:
       - ./../:/workspaces/app:rw
-      # Mix archives, Dialyzer PLTs, ElixirLS build and Hex package cache
-      - mix_home:/home/vscode/.mix:rw
-      - hex_home:/home/vscode/.hex:rw
+      # Crate downloads, advisory database, cargo install binaries, credentials
+      - cargo_home:/home/vscode/.cargo:rw
       - ruflo_data:/home/vscode/.ruflo-project:rw
       # Claude Code state
       - claude_code:/home/vscode/.claude:rw
@@ -33,6 +32,5 @@ networks:
 
 volumes:
   ruflo_data: null
-  mix_home:
-  hex_home:
+  cargo_home:
   claude_code:
