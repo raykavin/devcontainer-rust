@@ -1,8 +1,6 @@
 # Unchanged files of the starter project; make new replaces the project only while they match.
 # After editing the starter in the template, update the checksums with sha256sum.
-a46ecd2cb12fd54c0cf0928c72fb10bef329b3f72b49df9bef621c3370734bc5  .formatter.exs
-6504591fe6aca394f75ebd64f07ebe900db616212a8651092b6a8479eab7715a  mix.exs
-9bcbf3070098536e38f328c8dd0b8a26ef1443fc6421f49408f8dd28fd64ebaa  lib/my_app.ex
-55e8dbc851485578cd00fde396e895dcffb4526ae9a6c49fdbd4743985eeddfe  lib/my_app/application.ex
-f093bab4d745850c87b3650333e5f101d1b7c1504b3302f16e5ad2c4a6498c10  test/my_app_test.exs
-b086ec47f0c6c7aaeb4cffca5ae5243dd05e0dc96ab761ced93325d5315f4b12  test/test_helper.exs
+b543b58a5027377c159b7715f8312b31fbb04cffa21dbde65887f8870511ed42  Cargo.toml
+58d8899e06fba49dc99735775c414740a3422ec6345c32a21c6e92655efcfdb9  src/lib.rs
+8ab1ba559ad09cf9a4dc84903f2535e1fd51b66a7db41e3b03fa27eca38f50b4  src/main.rs
+9c79aaf14f0a3cda1c62669c86e1a97965ed53cbaa5f91ce8ba8633cca2c707d  tests/cli.rs
