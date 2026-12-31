@@ -1,7 +1,6 @@
 # IDE & editors
 .vscode/
 .idea/
-.elixir_ls/
 *.code-workspace
 
 # Docker & deployment
@@ -14,31 +13,26 @@ docker-compose*.yml
 .env
 .env.*
 **/.env.local
-config/*.secret.exs
+config/*.secret.*
 
 # AI agent configuration
 .claude/
 .mcp.json
 .mcp.example.json
 
-# Build artifacts and dependencies, rebuilt inside the image
-_build/
-deps/
-cover/
-doc/
-*.ez
-erl_crash.dump
+# Build artifacts, rebuilt inside the image
+target/
 **/node_modules/
-**/priv/static/assets/
 
 # Version control
 .git/
 .gitignore
 .gitattributes
 
-# Tests, docs and task runner (scripts/sh is used by the Dockerfile)
-**/test/
+# Docs and task runner. README.md stays: crates may include it in their docs.
+# Tests, benches and examples stay: Cargo.toml may declare them.
 *.md
+!README.md
 Makefile
 
 # CI/CD
