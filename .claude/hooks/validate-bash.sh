@@ -32,9 +32,9 @@ if has '(^|[[:space:]])--no-verify([^[:alnum:]-]|$)'; then
   block "skipping Git hooks (--no-verify) is not allowed; fix the failing check instead."
 fi
 
-# Persistent caches: Mix archives, PLTs, Hex packages and Claude Code state (named volumes)
-if has '(^|[;&|[:space:]"])rm[[:space:]][^;&|]*((~|\$HOME|\$\{HOME\}|/home/[^/[:space:]]+)/\.(mix|hex|claude)|\$\{?MIX_HOME\}?)([/[:space:]"]|$)'; then
-  block "deleting ~/.mix, ~/.hex or ~/.claude (persistent caches and Claude credentials) is not allowed."
+# Persistent caches: crates, Cargo credentials and Claude Code state (named volumes)
+if has '(^|[;&|[:space:]"])rm[[:space:]][^;&|]*((~|\$HOME|\$\{HOME\}|/home/[^/[:space:]]+)/\.(cargo|claude)|\$\{?CARGO_HOME\}?)([/[:space:]"]|$)'; then
+  block "deleting ~/.cargo or ~/.claude (persistent caches and credentials) is not allowed."
 fi
 
 # Repository history
@@ -42,13 +42,13 @@ if has '(^|[;&|[:space:]"])rm[[:space:]][^;&|]*(^|[[:space:]])(\./)?\.git([/[:sp
   block "deleting the .git directory is not allowed."
 fi
 
-# Local secret files (gitignored): env files and *.secret.exs, not *.example
+# Local secret files (gitignored): env files, *.secret.* and Cargo credentials, not *.example
 secret_reads="$(printf '%s\n' "$cmd" \
   | grep -Eo '(^|[;&|[:space:]"])(cat|less|more|head|tail|bat|nl|strings|xxd|od|base64)[[:space:]][^;&|]*' \
-  | grep -Eo '[^[:space:]"]*(\.env(\.[[:alnum:]_-]+)?|config/[[:alnum:]_.-]+\.secret\.exs)([^[:alnum:]_.-]|$)' \
+  | grep -Eo '[^[:space:]"]*(\.env(\.[[:alnum:]_-]+)?|config/[[:alnum:]_.-]+\.secret\.[[:alnum:]]+|\.cargo/credentials(\.toml)?)([^[:alnum:]_.-]|$)' \
   | grep -v '\.example' || true)"
 if [ -n "$secret_reads" ]; then
-  block "printing local secret files (.env*, config/*.secret.exs) is not allowed; use .env.example and config/runtime.exs to learn their structure."
+  block "printing local secret files (.env*, config/*.secret.*, Cargo credentials) is not allowed; use .env.example and the settings struct to learn their structure."
 fi
 
 exit 0

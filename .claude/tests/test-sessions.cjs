@@ -36,8 +36,8 @@ exit "$TEST_EXIT"
     git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
       'commit', '-qm', 'fixture', '--allow-empty')
   }
-  // Phoenix generates this directory only for projects with HTML pages
-  function webInterface(dir = 'lib/my_app_web/components') {
+  // Exists only in projects with a web interface
+  function webInterface(dir = 'frontend') {
     fs.mkdirSync(join(cwd, dir), { recursive: true })
   }
   return { args, launch, commit, webInterface }
@@ -72,9 +72,9 @@ test('only the lead coordinates, only writers get a worktree and edit tools', t 
     for (const tool of ['Agent', 'Task', 'Workflow']) assert.ok(!tools.includes(tool))
     for (const tool of ['Edit', 'Write']) assert.equal(tools.includes(tool), writer)
     if (writer) {
-      const agent = name === 'Vega' ? 'frontend-implementer' : 'elixir-implementer'
+      const agent = name === 'Vega' ? 'frontend-implementer' : 'rust-implementer'
       assert.ok(prompt.includes('.claude/agents/' + agent + '.md'))
-      assert.match(prompt, name === 'Sirius' ? /You own Elixir backend/ : /You own Web interface/)
+      assert.match(prompt, name === 'Sirius' ? /You own Rust backend/ : /You own Web interface/)
     } else {
       assert.equal(flag('--disallowedTools'), 'mcp__*')
     }
@@ -88,11 +88,11 @@ test('Vega follows the project: frontend with a web interface, second backend wr
     const argv = args('ai-vega', overrides)
     return argv[argv.indexOf('--append-system-prompt') + 1]
   }
-  assert.match(scope(), /You own Elixir adapters[\s\S]*elixir-implementer\.md/)
+  assert.match(scope(), /You own Rust adapters[\s\S]*rust-implementer\.md/)
   assert.match(scope({ AI_VEGA_SCOPE: 'frontend' }), /You own Web interface[\s\S]*frontend-implementer\.md/)
-  webInterface('apps/site_web/lib/site_web/components')
+  webInterface('crates/site/templates')
   assert.match(scope(), /You own Web interface/)
-  assert.match(scope({ AI_VEGA_SCOPE: 'backend' }), /You own Elixir adapters/)
+  assert.match(scope({ AI_VEGA_SCOPE: 'backend' }), /You own Rust adapters/)
   assert.notEqual(launch('ai-vega', { AI_VEGA_SCOPE: 'other' }).status, 0)
 })
 

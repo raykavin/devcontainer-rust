@@ -7,19 +7,18 @@ const invalid = reason => ({ status: 'invalid-input', reason, results: [], valid
 const text = (value, limit) => typeof value === 'string' && value.trim() && value.length <= limit
 
 // Only allow exact source files. Ownership here is a planning guard, not a sandbox.
-// Paths may start with apps/<app>/ in an umbrella project.
+// Paths may start with crates/<crate>/ in a Cargo workspace.
 function ownedPath(role, path) {
   if (!text(path, 240) || !/^[A-Za-z0-9_./-]+$/.test(path)) return false
   if (path.split('/').some(part => !part || part.startsWith('.') ||
-      ['deps', '_build', 'vendor', 'node_modules', 'build', 'dist'].includes(part))) return false
-  const local = path.replace(/^apps\/[a-z][a-z0-9_]*\//, '')
-  if (role === 'elixir') return /^(lib|test)\/.+\.exs?$/.test(local)
+      ['target', 'vendor', 'node_modules', 'build', 'dist', 'pkg'].includes(part))) return false
+  const local = path.replace(/^crates\/[a-z][a-z0-9_-]*\//, '')
+  if (role === 'rust') return /^(src|tests|benches|examples)\/.+\.rs$/.test(local)
   if (role !== 'frontend') return false
-  // The router, endpoint and telemetry are shared contracts: backend or coordinator.
-  if (/^lib\/[a-z0-9_]+_web\/(router|endpoint|telemetry)\.ex$/.test(local)) return false
-  return /^lib\/[a-z0-9_]+_web\/.+\.(ex|heex)$/.test(local) ||
-    /^test\/[a-z0-9_]+_web\/.+\.exs$/.test(local) ||
-    /^assets\/(js|css)\/.+\.(js|ts|css)$/.test(local)
+  // Manifests, lock files and build configuration are shared: coordinator only.
+  return /^frontend\/(src|tests|styles|static|public)\/.+\.(rs|ts|tsx|js|jsx|vue|svelte|html|css|scss)$/.test(path) ||
+    /^templates\/.+\.(html|txt|j2|jinja)$/.test(local) ||
+    /^static\/.+\.(css|js|ts|svg)$/.test(local)
 }
 
 function reader(id, type, prompt, model = 'sonnet') {

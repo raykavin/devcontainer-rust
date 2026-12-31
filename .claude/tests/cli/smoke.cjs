@@ -11,8 +11,8 @@ const fs = require('node:fs')
 const run = require('node:util').promisify(execFile)
 const src = resolve(__dirname, '..', '..')
 const tasks = [
-  { id: 'a', role: 'elixir', task: 'First fixture', paths: ['lib/my_app/one.ex'] },
-  { id: 'b', role: 'frontend', task: 'Second fixture', paths: ['lib/my_app_web/live/two_live.ex'] },
+  { id: 'a', role: 'rust', task: 'First fixture', paths: ['src/one.rs'] },
+  { id: 'b', role: 'frontend', task: 'Second fixture', paths: ['frontend/src/two.ts'] },
 ]
 
 // Emit one Messages API content block. The fixture chooses every action,
@@ -97,7 +97,7 @@ for (const mode of ['workers', 'pipeline', 'compare', 'review', 'mesh', 'hierarc
         const lead = !main && messages.includes('fixture-receiver') && tools.includes('Agent')
         // The lead first asks for a writer, which the delegation hook must refuse.
         if (lead && !sent.has('writer'))
-          return call('writer', 'Agent', { subagent_type: 'elixir-implementer',
+          return call('writer', 'Agent', { subagent_type: 'rust-implementer',
             prompt: 'fixture-writer', description: 'Attempt a writer child' })
         if (lead) {
           const refusal = request.messages.flatMap(m => Array.isArray(m.content) ? m.content : [])
@@ -126,7 +126,7 @@ for (const mode of ['workers', 'pipeline', 'compare', 'review', 'mesh', 'hierarc
       if (!taskId) return { type: 'text', text: 'Synthetic response.' }
       // Quoted permissions exercise the runtime notice parser on affected CLIs.
       const evidence = mode === 'review'
-        ? ['Checked .claude/settings.json:1 "permissions": {"allow": ["Bash(mix test *)"], "deny": ["Read(./.env)"]}.']
+        ? ['Checked .claude/settings.json:1 "permissions": {"allow": ["Bash(cargo test *)"], "deny": ["Read(./.env)"]}.']
         : ['Synthetic evidence from .claude/settings.json:1']
       const data = { taskId, status: 'done', evidence, risks: [] }
       if (mode === 'workers' || mode === 'sessions') {

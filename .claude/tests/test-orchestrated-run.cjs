@@ -9,10 +9,10 @@ const body = source.replace(/^export const meta = \{[\s\S]*?^\}\s*/m, '')
 const AsyncFunction = (async () => {}).constructor
 const execute = new AsyncFunction('args', 'agent', 'parallel', body)
 const base = 'a'.repeat(40)
-const file = 'lib/my_app/a.ex'
-const other = 'lib/my_app_web/live/b_live.ex'
+const file = 'src/billing/a.rs'
+const other = 'frontend/src/b.ts'
 const task = (id, role, file) => ({ id, role, task: 'Implement owned file', paths: [file] })
-const first = task('a', 'elixir', file)
+const first = task('a', 'rust', file)
 const second = task('b', 'frontend', other)
 const workers = { mode: 'workers', scope: 'feature', base, approved: true, tasks: [first, second] }
 const review = { mode: 'review', scope: 'current diff', security: true }
@@ -51,7 +51,7 @@ async function run(input, responses = {}, omit = -1) {
 
 test('project roles and worktree base are available in this template', () => {
   assert.equal(JSON.parse(read('settings.json')).worktree.baseRef, 'head')
-  for (const name of ['elixir-implementer', 'frontend-implementer']) {
+  for (const name of ['rust-implementer', 'frontend-implementer']) {
     assert.match(read('agents/' + name + '.md'), /^isolation: worktree$/m)
     assert.match(read('agents/' + name + '.md'), /^disallowedTools: Agent$/m)
   }
@@ -67,18 +67,17 @@ test('write options of pre-approved commands still ask first', () => {
   // ask takes precedence over allow, so read-only agents cannot write through these silently.
   const { allow, ask } = JSON.parse(read('settings.json')).permissions
   const guards = {
-    'Bash(mix test *)': ['Bash(mix test *--export-coverage*)'],
-    'Bash(mix credo *)': ['Bash(mix credo gen*)'],
-    'Bash(mix sobelow *)': ['Bash(mix sobelow *--mark-skip*)', 'Bash(mix sobelow *--save-config*)', 'Bash(mix sobelow *--out*)'],
-    'Bash(mix hex.audit *)': ['Bash(mix hex.audit *--output*)'],
-    'Bash(mix deps.tree *)': ['Bash(mix deps.tree *--format*)'],
-    'Bash(mix xref *)': ['Bash(mix xref *--output*)', 'Bash(mix xref *--format*)'],
+    'Bash(cargo check *)': ['Bash(cargo check *--target-dir*)'],
+    'Bash(cargo build *)': ['Bash(cargo build *--target-dir*)'],
+    'Bash(cargo test *)': ['Bash(cargo test *--target-dir*)'],
+    'Bash(cargo clippy *)': ['Bash(cargo clippy *--fix*)', 'Bash(cargo clippy *--target-dir*)'],
+    'Bash(cargo doc *)': ['Bash(cargo doc *--target-dir*)'],
     'Bash(git diff *)': ['Bash(git diff *--output*)'],
     'Bash(git log *)': ['Bash(git log *--output*)'],
     'Bash(git show *)': ['Bash(git show *--output*)'],
   }
   for (const [rule, needed] of Object.entries(guards)) {
-    assert.ok(!allow.includes('Bash(mix format *)'), 'formatting writes files')
+    assert.ok(!allow.includes('Bash(cargo fmt *)'), 'formatting writes files')
     if (allow.includes(rule)) for (const guard of needed) assert.ok(ask.includes(guard), rule + ' needs ' + guard)
   }
 })
@@ -134,7 +133,7 @@ test('independent writers receive separate paths, the baseline and isolated work
   const { calls, peak, result } = await run(workers)
   assert.equal(peak, 2)
   assert.equal(result.status, 'results-received')
-  assert.deepEqual(calls.map(c => c.agentType), ['elixir-implementer', 'frontend-implementer'])
+  assert.deepEqual(calls.map(c => c.agentType), ['rust-implementer', 'frontend-implementer'])
   calls.forEach((c, i) => {
     assert.equal(c.isolation, 'worktree')
     assert.ok(c.prompt.includes('Handoff ID: ' + c.label))
@@ -222,20 +221,20 @@ const invalid = {
   'branch name': { ...workers, base: 'main' }, 'non-string SHA': { ...workers, base: [base] },
   'no workers': { ...workers, tasks: [] }, 'three writers': { ...workers, tasks: [first, second, first] },
   'duplicate IDs': { ...workers, tasks: [first, { ...second, id: first.id }] },
-  'same path': { ...workers, tasks: [first, task('b', 'elixir', file)] },
-  'case overlap': { ...workers, tasks: [first, task('b', 'elixir', file.replace('a.ex', 'A.ex'))] },
-  'nested path': { ...workers, tasks: [first, task('b', 'elixir', file + '/nested.ex')] },
+  'same path': { ...workers, tasks: [first, task('b', 'rust', file)] },
+  'case overlap': { ...workers, tasks: [first, task('b', 'rust', file.replace('a.rs', 'A.rs'))] },
+  'nested path': { ...workers, tasks: [first, task('b', 'rust', file + '/nested.rs')] },
   'invalid role': { ...workers, tasks: [task('a', 'go', file)] },
   'frontend owns no domain code': { ...workers, tasks: [task('a', 'frontend', file)] },
-  'frontend owns no router': { ...workers, tasks: [task('a', 'frontend', 'lib/my_app_web/router.ex')] },
+  'frontend owns no manifest': { ...workers, tasks: [task('a', 'frontend', 'frontend/package.json')] },
   'no security choice': { ...review, security: undefined },
   'equivalent hypotheses': { ...compare, hypotheses: ['Race', ' race '] },
   'too few hypotheses': { ...compare, hypotheses: ['race'] },
   'too many hypotheses': { ...compare, hypotheses: ['a', 'b', 'c', 'd'] },
 }
-for (const unsafe of ['../secret', '.env', '/etc/hosts', 'Makefile', 'mix.exs', 'config/runtime.exs', 'priv/repo/x.exs',
-  'deps/jason/lib/jason.ex', file + '/../other.ex', file + '/.env.ex', file + '/deps/x.ex', file + '/x.sh']) {
-  invalid['unsafe path ' + unsafe] = { ...workers, tasks: [first, task('b', 'elixir', unsafe)] }
+for (const unsafe of ['../secret', '.env', '/etc/hosts', 'Makefile', 'Cargo.toml', 'build.rs', 'migrations/1_x.sql',
+  'vendor/x/src/lib.rs', 'frontend/src/a.rs', file + '/../other.rs', file + '/.env.rs', file + '/target/x.rs', file + '/x.sh']) {
+  invalid['unsafe path ' + unsafe] = { ...workers, tasks: [first, task('b', 'rust', unsafe)] }
 }
 for (const [reason, input] of Object.entries(invalid)) {
   test('reject before any calls: ' + reason, async () => {
@@ -245,11 +244,11 @@ for (const [reason, input] of Object.entries(invalid)) {
   })
 }
 
-test('umbrella applications, tests, templates and assets have an owner role', async () => {
+test('workspace crates, tests, templates and assets have an owner role', async () => {
   for (const [role, owned] of [
-    ['elixir', 'apps/core/lib/core/a.ex'], ['elixir', 'test/my_app/a_test.exs'],
-    ['frontend', 'apps/site_web/lib/site_web/components/layouts/root.html.heex'],
-    ['frontend', 'test/my_app_web/live/b_live_test.exs'], ['frontend', 'assets/js/hooks/chart.js'],
+    ['rust', 'crates/billing-core/src/a.rs'], ['rust', 'tests/cli.rs'],
+    ['frontend', 'crates/site/templates/layouts/root.html'], ['frontend', 'static/css/app.css'],
+    ['frontend', 'frontend/src/pages/home.rs'], ['frontend', 'frontend/tests/home.test.ts'],
   ]) {
     const { calls } = await run({ ...workers, tasks: [task('a', role, owned)] })
     assert.deepEqual(calls.map(c => c.agentType), [role + '-implementer'], owned)
