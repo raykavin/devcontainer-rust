@@ -20,7 +20,7 @@ Claude Code-specific guidance to this file.
 
 | Skill | When |
 | --- | --- |
-| `/implement-feature` | Adding or changing domain logic, a process, an endpoint, a LiveView, a schema or an integration. |
+| `/implement-feature` | Adding or changing domain logic, a worker, a command, an endpoint, a page, a schema or an integration. |
 | `/orchestrate [pattern] <task>` | Coordinate independent work, ordered handoffs or competing hypotheses. |
 | `/validate` | Before reporting any code change as done. |
 | `/handoff [ler\\|focus]` | Save verified session state or read it in a fresh session. User-invoked only. |
@@ -44,10 +44,10 @@ procedures that Claude should also pick up on its own belong in skills.
 | --- | --- |
 | `/fix-issue <bug>` | Reproduce with a failing test, fix the root cause, validate. |
 | `/review-changes [range\|paths]` | `code-reviewer` (+ `security-auditor` for sensitive paths) on pending changes; one consolidated, read-only report. |
-| `/add-tests <target>` | ExUnit tests for a module, file or function per `.claude/rules/testing.md`. |
-| `/add-mock <Behaviour>` | Hand-written test double of a behaviour, passed explicitly. |
-| `/add-config <key> <type> <purpose>` | New setting: `config/runtime.exs`, validation, wiring, tests, docs. |
-| `/audit-deps [package]` | Advisories, retired and outdated packages, unused entries; report only. |
+| `/add-tests <target>` | Tests for a module, file or function per `.claude/rules/testing.md`. |
+| `/add-mock <Trait>` | Hand-written test double of a trait, passed explicitly. |
+| `/add-config <key> <type> <purpose>` | New setting: environment variable, validation, wiring, tests, docs. |
+| `/audit-deps [package]` | Advisories, licenses, outdated and unused crates; report only. |
 
 ## Subagents (`.claude/agents/`)
 
@@ -61,7 +61,7 @@ specialist reviews. Only the coordinator delegates.
 `make ai` runs Sonnet with Opus as its advisor. The main session owns
 integration and final validation. Keep simple changes direct. For useful
 independent work or explicit coordination use `/orchestrate`. Assign only
-disjoint approved paths to `elixir-implementer`, or to `frontend-implementer`
+disjoint approved paths to `rust-implementer`, or to `frontend-implementer`
 for the interface of a project that has one, in separate worktrees based on
 local HEAD. Verify actual worker paths and
 revisions before integration. Leave dependent edits in the main checkout
@@ -75,18 +75,18 @@ before delivery.
 
 For a scoped search across files, give `Explore` (Haiku) the question and
 relevant paths. Ask for `path:line` references. Handle quick lookups
-directly and prefer the `elixir-ls` MCP tools for symbol queries when available. Use each
+directly and prefer rust-analyzer code intelligence for symbol queries when available. Use each
 subagent's configured model when delegating.
 
 Project reviewers are the primary review layer. Select them automatically
 after implementation and before final validation, according to risk:
 
 - `code-reviewer` (Sonnet): substantial features, non-trivial fixes,
-  cross-context refactors, changed contracts, supervision changes and explicit code reviews.
+  cross-module refactors, changed contracts, concurrency changes and explicit code reviews.
   Review correctness, architecture, reuse, complexity and tests.
 - `security-auditor` (Opus): security-sensitive changes, including
   auth, permissions, inputs, secrets, sensitive data, database queries,
-  external integrations, webhooks and security-relevant dependencies.
+  external integrations, webhooks, `unsafe` code and security-relevant dependencies.
   Run even for a small change if the risk warrants it.
 
 Trivial changes need only direct inspection and applicable validation.
@@ -102,17 +102,16 @@ directly and disclose that limitation. Never claim a review ran if it did not.
 
 ## Guardrails (`.claude/settings.json`)
 
-- Pre-approved: compile, tests, format check, Credo, Dialyzer, Sobelow,
-  dependency queries, the matching `make` targets and read-only Git. Asks
-  first: `git push`, `git reset --hard`, `git clean`, `make build|deploy`,
-  `mix ecto.drop|reset|rollback`, `mix hex.publish`, installing archives or
-  escripts, and options of pre-approved commands that write files
-  (`mix credo gen.*`, `mix sobelow --mark-skip-all|--save-config|--out`,
-  `mix test --export-coverage`, `mix hex.audit --output`,
-  `git diff|log|show --output`). Denied: reading
-  `.devcontainer/.env.local`, `config/*.secret.exs` and `.env*` files.
+- Pre-approved: `cargo check|build|test|clippy|doc`, format check, dependency
+  queries (`tree`, `metadata`, `info`, `search`, `deny check`, `update
+  --dry-run`), the matching `make` targets and read-only Git. Asks first: `git
+  push`, `git reset --hard`, `git clean`, `make build|deploy`, `cargo
+  publish|yank|login|install`, destructive `sqlx` and `diesel` commands, and
+  options of pre-approved commands that write files elsewhere (`cargo clippy
+  --fix`, `--target-dir`, `git diff|log|show --output`). Denied: reading
+  `.devcontainer/.env.local`, `config/*.secret.*`, `.env*` and Cargo credentials.
 - `PreToolUse` hook `.claude/hooks/validate-bash.sh` blocks `--no-verify`,
-  deleting the Mix, Hex or Claude caches or `.git`, and printing local secret files.
+  deleting the Cargo or Claude data or `.git`, and printing local secret files.
   When a command is blocked, do not look for a workaround; explain why the
   command was needed and let the user decide.
 - `PreToolUse` hook `.claude/hooks/limit-delegation.sh` lets a
@@ -122,14 +121,13 @@ directly and disclose that limitation. Never claim a review ran if it did not.
 
 ## MCP servers
 
-- No server is active by default. `.mcp.example.json` documents `elixir-ls`,
-  GitHub and Context7; a developer enables them in `.mcp.json` or at local
-  scope (`README.md`, "MCP servers").
-- When `elixir-ls` is available (pre-approved through
-  `enabledMcpjsonServers`), prefer its tools for code intelligence before
-  grepping: `find_definition`, `find_implementations`, `get_docs`,
-  `get_type_info`, `get_module_dependencies`, `get_environment`. It needs an
-  open VS Code window with `elixirLS.mcpEnabled` set to `true`.
+- No server is active by default. `.mcp.example.json` documents GitHub and
+  Context7; a developer enables them in `.mcp.json` or at local scope
+  (`README.md`, "MCP servers").
+- Code intelligence comes from the optional `rust-analyzer-lsp` plugin, not from
+  an MCP server (`README.md`, "Code intelligence"). When it is active, prefer
+  definitions, references and hover information to grepping. Its diagnostics do
+  not replace `/validate`.
 
 ## Plugins and add-ons
 
@@ -143,20 +141,20 @@ approves, and only globally (`-g`), never into this repository's
 
 ## Development efficiency
 
-Prefer the smallest correct, readable and maintainable Elixir implementation.
-Inspect existing modules, the standard library and OTP before writing
-helpers or introducing dependencies. Avoid speculative behaviours, macros,
-processes, generic abstractions and unrelated refactoring. Preserve public contracts,
-required architectural boundaries, error handling, supervision,
-message ordering guarantees, security and meaningful tests.
+Prefer the smallest correct, readable and maintainable Rust implementation.
+Inspect existing modules, and the standard library before writing
+helpers or introducing dependencies. Avoid speculative traits, generics, macros,
+tasks, crates and unrelated refactoring. Preserve public contracts,
+required architectural boundaries, error handling, cancellation
+and shutdown behavior, security and meaningful tests.
 
 - **Ponytail:** when enabled, apply its simplicity guidance throughout
   implementation. Full mode is recommended for daily work; lite for complex
   architecture and ultra for focused simplification. Respect the selected
   mode. Use read-only Ponytail review for substantial changes and a
   repository-wide audit only when requested.
-- **ECC:** when enabled, use planning for complex or cross-context changes
-  and its Elixir or generic review and testing help only for concrete gaps in
+- **ECC:** when enabled, use planning for complex or cross-module changes
+  and its Rust review, build and testing help only for concrete gaps in
   the project-native review. Prefer the project workflows
   and avoid unrelated language specialists.
   Minimal hooks are recommended; keep the project's guardrails active.
@@ -170,8 +168,8 @@ message ordering guarantees, security and meaningful tests.
   comments, documentation, specifications, commit messages, PR descriptions,
   or user-facing application content. If unavailable, communicate concisely
   without claiming the skill was invoked.
-- **Context:** prefer elixir-ls when available, scope exploration to affected
-  contexts, delegate independent tasks only when useful, and compact at
+- **Context:** prefer rust-analyzer when available, scope exploration to affected
+  modules, delegate independent tasks only when useful, and compact at
   logical milestones while retaining contracts, decisions and pending
   checks. Use fresh sessions for unrelated tasks.
 - **Fallback:** if an optional capability is unavailable, use native
@@ -181,5 +179,5 @@ message ordering guarantees, security and meaningful tests.
 Scale the workflow to task risk. Small fixes need no separate planner or
 specialist. For libraries, workers and CLI projects derived from this
 template, follow their actual structure and public contracts rather than
-introducing web layers, databases or processes. Project rules and approval
+introducing web layers, databases or an async runtime. Project rules and approval
 gates take precedence over generic plugin guidance. See MANUAL.md, section 9.
