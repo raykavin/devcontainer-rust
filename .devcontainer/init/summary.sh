@@ -15,14 +15,13 @@ log "Configuration:"
 echo "    Ruflo:        $(cat "$RUFLO_PROFILE")"
 if [ -f "$ENV_FILE" ]; then
   echo "    Project:      $(env_get PROJECT_NAME)"
-  echo "    Elixir/OTP:   $(compose_get ELIXIR_OTP)"
+  echo "    Rust:         $(compose_get RUST_VERSION)"
   echo "    Timezone:     $(env_get TZ)"
   echo "    Git:          $(env_get GIT_CONFIG_DEV_USERNAME) <$(env_get GIT_CONFIG_DEV_EMAIL)> -> $(env_get GIT_REPO_ADDRESS) ($(env_get GIT_INIT_DEFAULT_BRANCH))"
 else
   echo "    Project:      $ENV_FILE is missing (make init-env)"
-  echo "    Elixir/OTP:   $(compose_get ELIXIR_OTP)"
+  echo "    Rust:         $(compose_get RUST_VERSION)"
 fi
-echo "    Phoenix:      $(to_yes_no "$(json_get ELIXIR_INSTALL_PHOENIX)") (project generator + VS Code extension)"
 echo "    Claude Code:  $(to_yes_no "$AI_CLAUDE") (VS Code extension + CLI)"
 echo "    ECC:          $(to_yes_no "$AI_ECC")"
 echo "    Add-ons:      ${AI_ADDONS:-none}"
@@ -33,8 +32,8 @@ if [ "$AI_CLAUDE" = "true" ] || [ "$AI_ECC" = "true" ]; then
   echo "  - After the container builds, sign in once: run 'claude' or open the Claude Code panel."
   echo "  - If the AI step fails during the build, run 'make ai-setup' in the container."
 fi
-if [ ! -f mix.exs ] || [ -f scripts/sh/starter.sha256 ]; then
-  echo "  - Create your Mix project in the container: 'make new' (see 'make help'). It replaces the Hello World starter."
+if [ ! -f Cargo.toml ] || [ -f scripts/sh/starter.sha256 ]; then
+  echo "  - Create your Cargo project in the container: 'make new' (see 'make help'). It replaces the Hello World starter."
 fi
 echo "  - Changed answers on an existing container? Run 'Dev Containers: Rebuild Container'."
 echo ""
