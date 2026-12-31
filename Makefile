@@ -2,7 +2,7 @@ PROJECT_NAME ?= my-app
 VERSION      ?= 1.0.0
 
 # Toolchain selected by make init-project; the production image uses the same one
-ELIXIR_OTP   := $(shell sed -n 's/.*ELIXIR_OTP: "\(.*\)"/\1/p' .devcontainer/docker-compose.yml)
+RUST_VERSION := $(shell sed -n 's/.*RUST_VERSION: "\(.*\)"/\1/p' .devcontainer/docker-compose.yml)
 
 # The Makefile orchestrates; the scripts do the work and can also run alone.
 #   make init   on the host, before the first build: asks the configuration
@@ -17,7 +17,7 @@ help:
 	@echo "Initialization (host, before opening the container):"
 	@echo "  init               Run every init step below, then offer to open VS Code"
 	@echo "  init-env           Create .devcontainer/.env.local from .env.example (if missing)"
-	@echo "  init-project       Project name, Elixir/OTP pair, timezone and Phoenix generator"
+	@echo "  init-project       Project name, Rust version and timezone"
 	@echo "  init-git           Git identity, origin URL and initial branch"
 	@echo "  init-ai            Claude Code, ECC and add-ons (+ CLAUDE.local.md)"
 	@echo "  init-ruflo         Ruflo profile"
@@ -27,42 +27,41 @@ help:
 	@echo "Container setup (inside the dev container; postCreateCommand runs make setup):"
 	@echo "  setup              Run every setup step below (AI tooling and Ruflo never fail it)"
 	@echo "  setup-git          Repository, Git identity, origin and develop branch"
-	@echo "  setup-private      Private Git and Hex dependencies (only when configured)"
+	@echo "  setup-private      Private Git dependencies (only when configured)"
 	@echo "  setup-volumes      Fix the ownership of the named volumes"
 	@echo "  ai-setup           Install/repair optional AI tooling"
 	@echo "  ruflo-setup        Install or verify the selected Ruflo profile"
-	@echo "  setup-elixir       Hex, rebar3, optional phx_new and the project's dependencies"
+	@echo "  setup-rust         Show the toolchain and fetch the project's dependencies"
 	@echo "  setup-shell        fish configuration and default shell"
 	@echo ""
 	@echo "Project (inside the dev container):"
-	@echo "  new                Create the Mix project here: TYPE=app|lib|umbrella|phoenix"
-	@echo "                     [NAME=my_app] [ARGS=\"generator options\"]"
+	@echo "  new                Create the Cargo project here: TYPE=app|lib|workspace"
+	@echo "                     [NAME=my-app] [ARGS=\"cargo new options\"]"
 	@echo "  deps               Fetch the locked dependencies"
-	@echo "  deps-update        Update the dependencies within the mix.exs requirements"
-	@echo "  compile            Compile, warnings as errors"
-	@echo "  run                Run the application (mix phx.server when Phoenix is present)"
-	@echo "  iex                Open IEx with the application started"
-	@echo "  clean              Remove compiled artifacts and coverage reports"
+	@echo "  deps-update        Update the dependencies within the Cargo.toml requirements"
+	@echo "  compile            Compile every target, warnings as errors"
+	@echo "  run                Run the application ([BIN=name] [ARGS=\"program arguments\"])"
+	@echo "  clean              Remove target/"
 	@echo ""
 	@echo "Quality (inside the dev container):"
 	@echo "  format             Format the code"
 	@echo "  format-check       Check the formatting without writing"
-	@echo "  test               Run tests (ARGS=\"test/file_test.exs:12\")"
-	@echo "  coverage           Run tests with a coverage report (cover/)"
-	@echo "  lint               Static analysis with Credo"
-	@echo "  dialyzer           Type analysis with Dialyzer (first run builds the PLTs)"
-	@echo "  security           Audit Hex packages; Sobelow when Phoenix is present"
-	@echo "  check              Every check above, stopping at the first failure"
+	@echo "  test               Run tests (ARGS=\"test_name\")"
+	@echo "  coverage           Run tests with a coverage report (target/llvm-cov/html)"
+	@echo "  lint               Static analysis with Clippy, warnings as errors"
+	@echo "  doc                Build the documentation, warnings as errors"
+	@echo "  security           Audit dependencies with cargo-deny (deny.toml)"
+	@echo "  check              Every check above except coverage, stopping at the first failure"
 	@echo ""
 	@echo "Production:"
-	@echo "  release            Assemble a release in _build/prod/rel (inside the dev container)"
+	@echo "  release            Build the optimized binaries (inside the dev container)"
 	@echo "  build              Build the production image (Dockerfile; on the host)"
 	@echo "  deploy             Push the production image (scripts/sh/deploy.sh; on the host)"
 	@echo ""
 	@echo "AI tooling (inside the dev container):"
 	@echo "  ai                 Start Claude Code with Sonnet and an Opus advisor"
 	@echo "  ai-polaris         Coordinate open sessions in the main checkout"
-	@echo "  ai-sirius          Backend: domain, OTP processes, persistence, APIs (new worktree)"
+	@echo "  ai-sirius          Backend: domain, async tasks, persistence, APIs (new worktree)"
 	@echo "  ai-vega            Frontend with a web UI; adapters and integrations without (new worktree)"
 	@echo "  ai-nash            Review the integrated diff (optional fifth terminal)"
 	@echo "  ai-rigel           Test acceptance criteria and regressions"
@@ -104,25 +103,25 @@ init-open:
 
 # --- Container setup ------------------------------------------------------------
 # Order matters: Git first, the volume ownership before anything writes to the
-# volumes, private access before the dependencies, the login shell last. AI tooling and Ruflo are optional: their
-# failure is reported and the setup goes on (retry with make ai-setup or make
-# ruflo-setup).
-.PHONY: setup setup-git setup-private setup-volumes setup-elixir setup-shell require-container
+# volumes, private access before the dependencies, the login shell last. AI
+# tooling and Ruflo are optional: their failure is reported and the setup goes
+# on (retry with make ai-setup or make ruflo-setup).
+.PHONY: setup setup-git setup-private setup-volumes setup-rust setup-shell require-container
 setup: setup-git setup-volumes
 	@$(MAKE) --no-print-directory ai-setup \
 		|| echo "  AI tooling setup incomplete (see messages above). Retry with: make ai-setup"
 	@$(MAKE) --no-print-directory ruflo-setup \
 		|| echo "  Optional Ruflo setup failed. Retry with: make ruflo-setup"
-	@$(MAKE) --no-print-directory setup-private setup-elixir setup-shell
+	@$(MAKE) --no-print-directory setup-private setup-rust setup-shell
 	@echo ""
 	@echo "> Setup completed successfully"
-	@[ ! -f mix.exs ] || echo "  Run: make run"
-	@if [ ! -f mix.exs ] || [ -f scripts/sh/starter.sha256 ]; then \
+	@[ ! -f Cargo.toml ] || echo "  Run: make run"
+	@if [ ! -f Cargo.toml ] || [ -f scripts/sh/starter.sha256 ]; then \
 		echo "  Create your project: make new   (replaces the starter; options: make help)"; \
 	fi
 
 # These steps change global Git, shell and system settings: never on the host
-setup-git setup-private setup-volumes setup-elixir setup-shell: require-container
+setup-git setup-private setup-volumes setup-rust setup-shell: require-container
 
 require-container:
 	@[ -f /.dockerenv ] || [ -f /run/.containerenv ] || { \
@@ -138,17 +137,20 @@ setup-private:
 setup-volumes:
 	@sh .devcontainer/post-start.sh
 
-setup-elixir:
-	@sh $(SETUP)/elixir.sh
+setup-rust:
+	@sh $(SETUP)/rust.sh
 
 setup-shell:
 	@sh $(SETUP)/shell.sh
 
 # --- Project --------------------------------------------------------------------
-# TYPE, NAME and ARGS are read by make new; ARGS also reaches mix test.
+# TYPE, NAME and ARGS are read by make new. ARGS also reaches cargo test and the
+# program started by make run; BIN selects one of several binaries.
 TYPE ?= app
 NAME ?=
 ARGS ?=
+BIN  ?=
+export BIN
 
 .PHONY: new
 new:
@@ -156,59 +158,56 @@ new:
 
 .PHONY: require-project
 require-project:
-	@[ -f mix.exs ] || { echo "No mix.exs here. Create the project with: make new" >&2; exit 1; }
+	@[ -f Cargo.toml ] || { echo "No Cargo.toml here. Create the project with: make new" >&2; exit 1; }
 
-.PHONY: deps deps-update compile run iex clean
-deps deps-update compile run iex clean: require-project
+.PHONY: deps deps-update compile run clean
+deps deps-update compile run clean: require-project
 
 deps:
-	@mix deps.get
+	@cargo fetch --locked
 
 deps-update:
-	@mix deps.update --all
+	@cargo update
 
 compile:
-	@mix compile --warnings-as-errors
+	@CARGO_BUILD_WARNINGS=deny cargo build --workspace --all-targets
 
 run:
-	@if grep -q '"phoenix":' mix.lock 2>/dev/null; then exec mix phx.server; else exec mix run --no-halt; fi
+	@cargo run $(if $(BIN),--bin $(BIN)) -- $(ARGS)
 
-iex:
-	@iex -S mix
-
-# Keeps deps/ and the shared caches in ~/.mix and ~/.hex
+# Keeps the crate cache in ~/.cargo
 clean:
-	@rm -rf _build cover
-	@echo "Removed _build/ and cover/"
+	@cargo clean
 
 # --- Quality --------------------------------------------------------------------
-.PHONY: format format-check test coverage lint dialyzer security check
-format format-check test coverage lint dialyzer security check: require-project
+.PHONY: format format-check test coverage lint doc security check
+format format-check test coverage lint doc security check: require-project
 
 format:
-	@mix format
+	@cargo fmt --all
 
 format-check:
-	@mix format --check-formatted
+	@cargo fmt --all --check
 
 test:
-	@mix test $(ARGS)
+	@cargo test --workspace $(ARGS)
 
 coverage:
-	@mix test --cover
+	@cargo llvm-cov --workspace --html
+	@cargo llvm-cov report --summary-only
 
 lint:
-	@mix credo
+	@cargo clippy --workspace --all-targets -- -D warnings
 
-dialyzer:
-	@mix dialyzer
+doc:
+	@RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 
 security:
-	@sh scripts/sh/security.sh
+	@cargo deny check
 
 # Recursive calls keep the order, even with make -j
 check:
-	@for step in format-check compile lint test dialyzer security; do \
+	@for step in format-check compile lint test doc security; do \
 		echo "> make $$step"; $(MAKE) --no-print-directory $$step ARGS= || exit 1; \
 	done
 
@@ -219,7 +218,7 @@ release: require-project
 
 .PHONY: build
 build: require-project
-	@scripts/sh/build.sh $(PROJECT_NAME) $(VERSION) $(ELIXIR_OTP)
+	@scripts/sh/build.sh $(PROJECT_NAME) $(VERSION) $(RUST_VERSION)
 
 .PHONY: deploy
 deploy:
