@@ -1,14 +1,12 @@
 #!/bin/sh
-# Access to private dependencies (runs inside the container). Each part skips
-# itself when its variables in .devcontainer/.env.local are not set:
-#   GIT_PRIVATE_HOST + GIT_CONFIG_TOKEN        Git dependencies over HTTPS
-#   HEX_ORGANIZATION + HEX_ORGANIZATION_KEY    packages of a Hex organization
-# Credentials are written only to the container's Git and Hex configuration,
-# never to the repository.
+# Access to private Git dependencies over HTTPS (runs inside the container).
+# Skips itself when GIT_PRIVATE_HOST and GIT_CONFIG_TOKEN are not set in
+# .devcontainer/.env.local. Credentials are written only to the container's Git
+# configuration, never to the repository. Cargo uses it through the Git CLI
+# (CARGO_NET_GIT_FETCH_WITH_CLI in .devcontainer/Dockerfile).
 #
-# Hex exchanges the organization key for a token that lasts about 25 minutes.
-# Run this step again before fetching new private packages, or sign in once
-# with `mix hex.user auth`.
+# Private registries need no step: Cargo reads CARGO_REGISTRIES_<NAME>_INDEX and
+# CARGO_REGISTRIES_<NAME>_TOKEN from the environment.
 #
 # Run by `make setup`; safe to re-run:  make setup-private
 set -e
@@ -30,12 +28,4 @@ if [ -n "$GIT_PRIVATE_HOST" ] && [ -n "$GIT_CONFIG_TOKEN" ]; then
   info "Git credentials configured"
 else
   info "GIT_PRIVATE_HOST / GIT_CONFIG_TOKEN not set, skipping private Git access"
-fi
-
-if [ -n "$HEX_ORGANIZATION" ] && [ -n "$HEX_ORGANIZATION_KEY" ]; then
-  log "Authorizing the Hex organization $HEX_ORGANIZATION"
-  mix local.hex --force --if-missing
-  mix hex.organization auth "$HEX_ORGANIZATION" --key "$HEX_ORGANIZATION_KEY"
-else
-  info "HEX_ORGANIZATION / HEX_ORGANIZATION_KEY not set, skipping Hex organization"
 fi
