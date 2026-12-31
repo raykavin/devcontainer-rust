@@ -1,21 +1,13 @@
-# --- Elixir ---
-_build/
-deps/
-cover/
-/doc/
-.fetch
-.elixir_ls/
-erl_crash.dump
-*.ez
-*.plt
-*.plt.hash
-*.beam
+# --- Rust ---
+target/
+**/*.rs.bk
+*.pdb
+*.profraw
+*.profdata
 
-# --- Phoenix (only when the project uses it) ---
-**/priv/static/assets/
-**/priv/static/cache_manifest.json
-**/assets/node_modules/
-npm-debug.log
+# --- Web frontend (only when the project has one) ---
+node_modules/
+/frontend/dist/
 
 # --- Environment ---
 .env
@@ -23,7 +15,7 @@ npm-debug.log
 !.env.example
 
 # --- Config (local overrides that may hold secrets) ---
-config/*.secret.exs
+config/*.secret.*
 
 # --- AI agents (personal files; versioned templates use *.example.*) ---
 CLAUDE.local.md
