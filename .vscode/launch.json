@@ -1,57 +1,38 @@
 {
-    // Debug configurations of the ElixirLS debug adapter:
-    // https://github.com/elixir-lsp/elixir-ls#debugger-support
+    // CodeLLDB builds the target with Cargo before starting it:
+    // https://github.com/vadimcn/codelldb/blob/master/MANUAL.md#cargo-support
+    // rust-analyzer also shows "Debug" above main functions and tests.
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "Run application",
-            "type": "mix_task",
+            // With several binaries, add "--bin", "<name>" after "build"
+            "name": "Debug application",
+            "type": "lldb",
             "request": "launch",
-            "task": "run",
-            "taskArgs": ["--no-halt"],
-            "projectDir": "${workspaceFolder}",
-            "exitAfterTaskReturns": false,
-            // Interpreting every dependency is slow: list the modules to debug
-            "debugAutoInterpretAllModules": false,
-            "debugInterpretModulesPatterns": ["${input:modules}"]
+            "cargo": {
+                "args": ["build", "--bins"]
+            },
+            "args": [],
+            "cwd": "${workspaceFolder}"
         },
         {
-            "name": "Phoenix server",
-            "type": "mix_task",
+            // In a workspace, add "--package", "<name>" after "--no-run"
+            "name": "Debug unit tests (library)",
+            "type": "lldb",
             "request": "launch",
-            "task": "phx.server",
-            "projectDir": "${workspaceFolder}",
-            "exitAfterTaskReturns": false,
-            "debugAutoInterpretAllModules": false,
-            "debugInterpretModulesPatterns": ["${input:modules}"]
-        },
-        {
-            "name": "All tests",
-            "type": "mix_task",
-            "request": "launch",
-            "task": "test",
-            "taskArgs": ["--trace"],
-            "startApps": true,
-            "projectDir": "${workspaceFolder}",
-            "requireFiles": ["test/**/test_helper.exs", "test/**/*_test.exs"]
-        },
-        {
-            "name": "Current test file",
-            "type": "mix_task",
-            "request": "launch",
-            "task": "test",
-            "taskArgs": ["${relativeFile}", "--trace"],
-            "startApps": true,
-            "projectDir": "${workspaceFolder}",
-            "requireFiles": ["test/**/test_helper.exs", "${relativeFile}"]
+            "cargo": {
+                "args": ["test", "--no-run", "--lib"]
+            },
+            "args": ["${input:filter}"],
+            "cwd": "${workspaceFolder}"
         }
     ],
     "inputs": [
         {
-            "id": "modules",
+            "id": "filter",
             "type": "promptString",
-            "description": "Modules to debug (pattern)",
-            "default": "MyApp.*"
+            "description": "Test name filter (empty runs all)",
+            "default": ""
         }
     ]
 }

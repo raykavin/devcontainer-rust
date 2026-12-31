@@ -8,7 +8,8 @@
             "type": "shell",
             "command": "make test",
             "problemMatcher": [
-                "$mixTestFailure"
+                "$rustc",
+                "$rust-panic"
             ],
             "group": {
                 "kind": "test",
@@ -20,8 +21,7 @@
             "type": "shell",
             "command": "make compile",
             "problemMatcher": [
-                "$mixCompileError",
-                "$mixCompileWarning"
+                "$rustc"
             ],
             "group": {
                 "kind": "build",
@@ -39,16 +39,6 @@
             "type": "shell",
             "command": "make run",
             "problemMatcher": []
-        },
-        {
-            "label": "IEx",
-            "type": "shell",
-            "command": "make iex",
-            "problemMatcher": [],
-            "presentation": {
-                "panel": "dedicated",
-                "focus": true
-            }
         },
         {
             "label": "AI: Claude Code",

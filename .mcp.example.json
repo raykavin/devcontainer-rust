@@ -1,13 +1,5 @@
 {
   "mcpServers": {
-    "elixir-ls": {
-      "type": "stdio",
-      "command": "sh",
-      "args": [
-        "-c",
-        "exec elixir \"$(ls -d ~/.vscode-server/extensions/jakebecker.elixir-ls-*/elixir-ls-release/tcp_to_stdio_bridge.exs | tail -n 1)\" 3789"
-      ]
-    },
     "github": {
       "type": "http",
       "url": "https://api.githubcopilot.com/mcp/",

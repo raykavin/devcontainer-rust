@@ -1,5 +1,5 @@
 {
-    "name": "my-app DevContainer (Elixir)",
+    "name": "my-app DevContainer (Rust)",
     "workspaceFolder": "/workspaces/app",
     "dockerComposeFile": [
         "docker-compose.yml"
@@ -13,9 +13,6 @@
         // Keeps ~/.claude.json (onboarding, trusted folders, MCP approvals)
         // inside the persistent claude_code volume mounted at ~/.claude
         "CLAUDE_CONFIG_DIR": "/home/vscode/.claude",
-        // Optional Phoenix project generator (phx_new) installed by make
-        // setup-elixir. Managed by make init-project; "true" or "false"
-        "ELIXIR_INSTALL_PHOENIX": "false",
         // Optional AI tooling installed by .devcontainer/setup/ai.sh.
         // Managed by make init-ai; accepted values: "true" or "false"
         "AI_INSTALL_CLAUDE": "true",
@@ -25,10 +22,10 @@
         "AI_ADDONS": "ponytail grill-me caveman agent-browser find-skills"
     },
     "forwardPorts": [
-        4000
+        8080
     ],
     "portsAttributes": {
-        "4000": {
+        "8080": {
             "label": "Application (HTTP)",
             "onAutoForward": "notify"
         }
@@ -39,9 +36,9 @@
         "vscode": {
             "extensions": [
                 "anthropic.claude-code", // ai:claude-extension (managed by make init-ai)
-                // "phoenixframework.phoenix", // phoenix:extension (managed by make init-project)
-                "JakeBecker.elixir-ls",
-                "pantajoe.vscode-elixir-credo",
+                "rust-lang.rust-analyzer",
+                "vadimcn.vscode-lldb",
+                "tamasfe.even-better-toml",
                 "streetsidesoftware.code-spell-checker",
                 "streetsidesoftware.code-spell-checker-portuguese-brazilian",
                 "redhat.vscode-yaml",
@@ -52,28 +49,23 @@
             "settings": {
                 "terminal.integrated.defaultProfile.linux": "fish",
                 "editor.formatOnSave": true,
-                "[elixir]": {
-                    "editor.defaultFormatter": "JakeBecker.elixir-ls"
+                "[rust]": {
+                    "editor.defaultFormatter": "rust-lang.rust-analyzer"
                 },
-                "[phoenix-heex]": {
-                    "editor.defaultFormatter": "JakeBecker.elixir-ls"
-                },
-                "elixirLS.dialyzerEnabled": true,
-                "elixirLS.fetchDeps": false,
-                "elixirLS.enableTestLenses": true,
-                // Fixed port for the optional elixir-ls MCP server
-                // (.mcp.example.json); it listens only when mcpEnabled is true
-                "elixirLS.mcpEnabled": false,
-                "elixirLS.mcpPort": 3789,
+                "rust-analyzer.check.command": "clippy",
+                // A separate directory in target/, so the editor and terminal
+                // builds do not wait for each other
+                "rust-analyzer.cargo.targetDir": true,
+                // Disabling address randomization needs a privilege that the
+                // container does not have
+                "lldb.launch.initCommands": [
+                    "settings set target.disable-aslr false"
+                ],
                 "files.watcherExclude": {
-                    "**/_build/**": true,
-                    "**/deps/**": true,
-                    "**/.elixir_ls/**": true
+                    "**/target/**": true
                 },
                 "search.exclude": {
-                    "**/_build": true,
-                    "**/deps": true,
-                    "**/.elixir_ls": true
+                    "**/target": true
                 }
             }
         }
