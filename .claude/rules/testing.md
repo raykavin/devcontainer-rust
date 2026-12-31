@@ -1,60 +1,68 @@
 ---
 paths:
-  - "test/**"
-  - "apps/*/test/**"
+  - "tests/**"
+  - "crates/*/tests/**"
+  - "benches/**"
+  - "crates/*/benches/**"
 ---
 
 # Testing rules
 
+Unit tests live next to the code, so read this file before writing one in `src/`.
+
 ## Commands
 
-- `make check` runs formatting, compilation, Credo, tests, Dialyzer and the
-  security audit. During development: `mix test path/to/file_test.exs:LINE`,
-  `mix test --failed`, `mix test --stale`.
+- `make check` runs formatting, compilation, Clippy, tests, documentation and
+  the dependency audit. During development: `cargo test name_filter`,
+  `cargo test -p crate`, `cargo test --lib`, `cargo test --test file`.
 - If a step can't run (tool missing, no network), say so in the report.
-  Never remove or weaken a test to make validation pass.
+  Never remove, `#[ignore]` or weaken a test to make validation pass.
+
+## Placement
+
+- Unit tests: `#[cfg(test)] mod tests` in the same file; they may use private
+  items.
+- Integration tests: `tests/*.rs`, public API only. Each file is a separate
+  binary: group related cases, and share helpers in `tests/common/mod.rs`.
+- Binaries: run them with `env!("CARGO_BIN_EXE_<name>")`, or keep `main.rs` thin
+  and test the library.
+- Doctests for pure public functions.
 
 ## Style
 
-- ExUnit. `describe "function/arity"` blocks and test names that state the
-  behavior they protect, not the implementation.
-- `async: true` unless the test touches global state (application env, named
-  processes, a shared database without sandbox).
-- Assert with pattern matching (`assert {:ok, %User{name: "Ana"}} = ...`).
-- Doctests for pure functions; property tests with StreamData only when the
-  project already uses it or the input space justifies it.
+- Names state the behavior they protect, not the implementation.
+- One behavior per test. A loop over cases needs a message that names the case.
+- Assert the exact error variant (`assert!(matches!(...))`), not only `is_err()`.
+- `unwrap` and `expect` are fine in tests. Return `Result` when it reads better.
+- Tests run in parallel threads: no shared files, ports, environment variables
+  or current directory. Use a unique temporary directory and port 0.
 
-## Processes
+## Async and concurrent code
 
-- Start processes with `start_supervised!/1`, so each test stops its own.
-- Synchronize with messages, never with `Process.sleep/1`: `assert_receive`,
-  `Process.monitor/1` and `:DOWN`, or a `call` that flushes the mailbox.
-- Give each test its own process name (or pass the pid) to stay async.
-- Test the pure state functions directly; test the process for its API,
-  crash and restart behavior.
-- Capture expected crashes with `ExUnit.CaptureLog`.
+- Synchronize with channels and join handles, never with sleeps. Pause the clock
+  for timers (`.claude/docs/concurrency-patterns.md`).
+- Test the pure state directly; test the task for its API, cancellation and
+  shutdown.
 
 ## Test doubles, in order of preference
 
 1. Real collaborators and pure functions.
-2. A small hand-written module implementing the behaviour, passed as an
-   argument or option (`.claude/commands/add-mock.md`).
-3. Mox, when the project already uses it. Adding it needs approval.
-
-Never patch modules globally.
+2. A small hand-written type implementing the trait, passed as an argument
+   (`.claude/commands/add-mock.md`).
+3. `mockall`, when the project already uses it. Adding it needs approval.
 
 ## Required tests by change type
 
 - HTTP endpoint: unauthorized or forbidden, success, invalid input, missing
   resource when applicable.
-- LiveView: render, main events, a rejected event, and an error state, selected
-  by DOM id instead of raw HTML.
-- Domain function: happy path and at least one business error.
-- Process: API behavior, and state after a crash when it matters.
-- Schema change: migrations apply cleanly on an empty database and roll back.
+- Interface: render, main actions, a rejected action, and an error state.
+- Domain function: happy path and at least one error variant.
+- Task or worker: API behavior, cancellation, and what happens on failure.
+- Parser or decoder of external input: malformed, truncated and oversized input
+  returns an error without a panic.
+- Schema change: migrations apply cleanly on an empty database.
 
 ## Coverage
 
-- No minimum threshold unless a task asks for one. `mix test --cover` fails
-  under 90% by default; `make new` sets the threshold to 0 in `mix.exs`. An
-  application added to an umbrella by hand needs the same `test_coverage` entry.
+- No minimum threshold unless a task asks for one. `make coverage` measures unit
+  and integration tests; doctests are not included on stable Rust.

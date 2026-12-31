@@ -1,92 +1,125 @@
 # Persistence patterns
 
-Reference for `.claude/rules/database.md`. Examples use Ecto. Read the section
-you need.
+Reference for `.claude/rules/database.md`. Examples use `sqlx` with PostgreSQL.
+Read the section you need.
 
 ## Choosing storage
 
-- Process state or ETS: data that can be rebuilt after a restart.
-- A relational database through Ecto: durable domain data.
-- An embedded schema or a plain struct: validation without persistence.
+- Process memory: data that can be rebuilt after a restart.
+- A relational database: durable domain data. SQLite when one process owns it.
 
 The template ships no database service. Add one to
-`.devcontainer/docker-compose.yml` for the project, or point the repository
-configuration at an external host.
+`.devcontainer/docker-compose.yml` on the `devnet` network, or point
+`DATABASE_URL` at an external host. `localhost` is the dev container itself.
 
-## Changesets per operation
+## Row to domain
 
-```elixir
-def registration_changeset(user, attrs) do
-  user
-  |> cast(attrs, [:email, :name])
-  |> validate_required([:email])
-  |> unique_constraint(:email)
-end
+```rust
+use sqlx::{FromRow, PgPool};
 
-def role_changeset(user, role), do: change(user, role: role)
+#[derive(Debug, PartialEq, Eq)]
+pub enum Status {
+    Open,
+    Paid,
+}
+
+#[derive(Debug)]
+pub struct Order {
+    pub id: i64,
+    pub status: Status,
+}
+
+#[derive(FromRow)]
+struct OrderRow {
+    id: i64,
+    status: String,
+}
+
+impl TryFrom<OrderRow> for Order {
+    type Error = StoreError;
+
+    fn try_from(row: OrderRow) -> Result<Self, Self::Error> {
+        let status = match row.status.as_str() {
+            "open" => Status::Open,
+            "paid" => Status::Paid,
+            other => return Err(StoreError::Corrupt(format!("order {}: status {other}", row.id))),
+        };
+        Ok(Self { id: row.id, status })
+    }
+}
 ```
 
-`role` is never in a `cast` list that receives external input.
+## Errors
+
+```rust
+#[derive(Debug)]
+pub enum StoreError {
+    Duplicate,
+    Corrupt(String),
+    Database(sqlx::Error),
+}
+
+impl From<sqlx::Error> for StoreError {
+    fn from(error: sqlx::Error) -> Self {
+        match &error {
+            sqlx::Error::Database(cause) if cause.is_unique_violation() => Self::Duplicate,
+            _ => Self::Database(error),
+        }
+    }
+}
+```
 
 ## Transactions
 
-```elixir
-Ecto.Multi.new()
-|> Ecto.Multi.insert(:order, Order.changeset(%Order{}, attrs))
-|> Ecto.Multi.update_all(:stock, stock_query(attrs), inc: [quantity: -1])
-|> Repo.transact()
-|> case do
-  {:ok, %{order: order}} -> {:ok, order}
-  {:error, _step, reason, _changes} -> {:error, reason}
-end
+```rust
+pub async fn place_order(pool: &PgPool, sku: &str, quantity: i32) -> Result<Option<i64>, StoreError> {
+    let mut tx = pool.begin().await?;
+    let reserved = sqlx::query("UPDATE stock SET quantity = quantity - $2 WHERE sku = $1 AND quantity >= $2")
+        .bind(sku)
+        .bind(quantity)
+        .execute(&mut *tx)
+        .await?;
+    if reserved.rows_affected() == 0 {
+        return Ok(None); // dropping the transaction rolls back
+    }
+    let id = sqlx::query_scalar("INSERT INTO orders (sku, quantity, status) VALUES ($1, $2, 'open') RETURNING id")
+        .bind(sku)
+        .bind(quantity)
+        .fetch_one(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(Some(id))
+}
 ```
 
-`Repo.transact/2` with a function suits steps that depend on each other and
-read well as a `with`. Send messages and call external services after commit.
-When losing them is not acceptable, store a job in the same transaction.
+Send messages and call external services after commit. When losing them is not
+acceptable, store an outbox row in the same transaction.
 
 ## Write idempotency
 
 | Need | Pattern |
 | --- | --- |
-| Ignore duplicates | `Repo.insert(cs, on_conflict: :nothing, conflict_target: :key)` |
-| Upsert | `on_conflict: {:replace, [:name, :updated_at]}, conflict_target: :key` |
-| Concurrent updates of one row | `optimistic_lock/2`, or `lock: "FOR UPDATE"` in a transaction |
-
-`on_conflict: :nothing` returns a struct without the stored id on conflict;
-query for it when the caller needs the record.
+| Ignore duplicates | `ON CONFLICT (key) DO NOTHING`; `RETURNING` yields no row on conflict |
+| Upsert | `ON CONFLICT (key) DO UPDATE SET ...` |
+| Concurrent updates of one row | A version column in `WHERE`, or `SELECT ... FOR UPDATE` in a transaction |
 
 ## Reads
 
-- `Repo.preload/2` or a join with `preload` in the query. Compare the number of
-  queries in the log when adding a list.
-- `Repo.stream/2` inside a transaction for exports.
+- One query with a join, or a second one with `WHERE id = ANY($1)`, instead of a
+  query per row.
+- Keyset pagination: `WHERE (inserted_at, id) < ($1, $2) ORDER BY inserted_at
+  DESC, id DESC LIMIT $3`.
+- `fetch` returns a stream for exports; don't collect it.
 
-## Migrations in a release
+## Compile-time checks and migrations
 
-```elixir
-defmodule MyApp.Release do
-  @app :my_app
-
-  def migrate do
-    Application.ensure_all_started(:ssl)
-    Application.ensure_loaded(@app)
-
-    for repo <- Application.fetch_env!(@app, :ecto_repos) do
-      {:ok, _, _} = Ecto.Migrator.with_repo(repo, &Ecto.Migrator.run(&1, :up, all: true))
-    end
-  end
-end
-```
-
-Run it as a separate step before the new version starts:
-`docker run --rm ... <image> eval "MyApp.Release.migrate()"`.
-
-Indexes on large PostgreSQL tables: `@disable_ddl_transaction true`,
-`@disable_migration_lock true` and `create index(..., concurrently: true)` in
-a migration of its own.
+`sqlx::query!` checks SQL against the database in `DATABASE_URL`. Run `cargo sqlx
+prepare --workspace` after changing a query and commit `.sqlx/`: `make build`
+then compiles without a database. `sqlx::migrate!()` embeds the migrations in the
+binary, so a `migrate` subcommand can run them as a separate deploy step:
+`docker run --rm ... <image> migrate`.
 
 ## Tests
 
-`Ecto.Adapters.SQL.Sandbox` lets tests run with `async: true`. Processes
-started by the test need `Sandbox.allow/3` or shared mode.
+`#[sqlx::test]` creates a database per test and applies the migrations. It needs
+a server in `DATABASE_URL`; keep those tests separate from the pure ones.

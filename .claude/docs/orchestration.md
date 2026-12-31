@@ -72,7 +72,7 @@ Start with `make ai`. Ask normally and keep small fixes direct.
 For complex work, the coordinator may select the orchestration skill.
 Explicit examples:
 
-- `/orchestrate workers Implement two independent implementations of an existing behaviour`
+- `/orchestrate workers Implement two independent implementations of an existing trait`
 - `/orchestrate pipeline Change a contract, implementation and callers in order`
 - `/orchestrate compare Investigate intermittent request failures`
 - `/orchestrate mesh Check the request and response contract with two peers`
@@ -106,8 +106,8 @@ and ignores `.claude/worktrees/`. This also affects other native worktrees.
 Use the usual application checkout for final checks. A worker gets exact paths and an approved contract,
 and verifies its isolated checkout before editing. No shared ownership,
 automatic commits, dependency installations, publishing, or destructive
-cleanup. Uncommitted changes, `deps/` and `_build/` do not
-appear in a worktree: a writer runs `mix deps.get` for the locked versions and
+cleanup. Uncommitted changes, `target/` do not
+appear in a worktree: a writer uses the locked versions (`--locked`) and
 compiles there. When required inputs are unavailable, use sequential
 main-session work. Shell commands and secrets can still cross worktree boundaries.
 
@@ -145,22 +145,22 @@ actual 40-character local HEAD SHA. Example shape (replace placeholder):
   "base":"REPLACE_WITH_ACTUAL_HEAD_SHA",
   "approved":true,
   "tasks":[
-    {"id":"a","role":"elixir","task":"Implement the first approved change","paths":["lib/my_app/example.ex"]},
-    {"id":"b","role":"frontend","task":"Implement the other approved change","paths":["lib/my_app_web/live/example_live.ex"]}
+    {"id":"a","role":"rust","task":"Implement the first approved change","paths":["src/example.rs"]},
+    {"id":"b","role":"frontend","task":"Implement the other approved change","paths":["frontend/src/example.ts"]}
   ]
 }
 ```
 
-The saved workflow has two writer roles. Paths may start with `apps/<app>/`
-in an umbrella project.
+The saved workflow has two writer roles. Paths may start with `crates/<crate>/`
+in a workspace.
 
 | Role | Agent | Accepted paths |
 | --- | --- | --- |
-| `elixir` | `elixir-implementer` | `.ex` and `.exs` files under `lib/` and `test/` |
-| `frontend` | `frontend-implementer` | `lib/<app>_web/` (`.ex`, `.heex`) except router, endpoint and telemetry, its tests, and `assets/js`, `assets/css` |
+| `rust` | `rust-implementer` | `.rs` files under `src/`, `tests/`, `benches/` and `examples/`, also inside `crates/<crate>/` |
+| `frontend` | `frontend-implementer` | `frontend/` sources, styles and tests; `templates/` and `static/`, also inside `crates/<crate>/` |
 
-Use `frontend` only when the project has a web interface; two `elixir` tasks
-are valid. Keep migrations, `mix.exs`, `config/` and other changes with the
+Use `frontend` only when the project has a web interface; two `rust` tasks
+are valid. Keep migrations, `Cargo.toml`, `Cargo.lock`, `config/` and other changes with the
 coordinator. For example, resolve a shared
 contract first and leave generated files and dependency changes to the
 integrated step. Path checks help plan ownership. Inspect actual diffs
@@ -189,9 +189,9 @@ root, actual changed files and command results. Example worker response:
   "status": "done",
   "baseline": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "worktree": "/workspaces/.claude/worktrees/worker-a",
-  "changedFiles": ["lib/my_app/example.ex"],
-  "checks": [{"command": "mix test test/my_app/example_test.exs", "status": "passed", "detail": "4 passed"}],
-  "evidence": ["lib/my_app/example.ex:14 rejects empty input."],
+  "changedFiles": ["src/example.rs"],
+  "checks": [{"command": "cargo test example", "status": "passed", "detail": "4 passed"}],
+  "evidence": ["src/example.rs:14 rejects empty input."],
   "risks": []
 }
 ```

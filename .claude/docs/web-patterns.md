@@ -1,94 +1,142 @@
 # Web patterns
 
-Reference for `.claude/rules/web.md`. Examples use Phoenix. Read the section
-you need, and prefer the conventions already in the project.
+Reference for `.claude/rules/web.md`. Examples use `axum` with `serde`. Read the
+section you need, and prefer the conventions already in the project.
 
-## Error tuple to HTTP status
+## Domain error to HTTP status
 
-The action returns the context's result; a fallback controller owns the mapping:
+The domain knows nothing about HTTP; one `IntoResponse` owns the mapping:
 
-```elixir
-def show(conn, %{"id" => id}) do
-  with {:ok, invoice} <- Billing.fetch_invoice(conn.assigns.current_scope, id) do
-    render(conn, :show, invoice: invoice)
-  end
-end
+```rust
+use axum::{Json, Router, extract::{Path, State}, http::StatusCode, response::{IntoResponse, Response}, routing::get};
+use serde::Serialize;
+
+#[derive(Debug)]
+pub enum BillingError {
+    NotFound,
+    Forbidden,
+    Storage(std::io::Error),
+}
+
+pub struct ApiError(BillingError);
+
+impl From<BillingError> for ApiError {
+    fn from(error: BillingError) -> Self {
+        Self(error)
+    }
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        let (status, code) = match self.0 {
+            BillingError::NotFound => (StatusCode::NOT_FOUND, "not_found"),
+            BillingError::Forbidden => (StatusCode::FORBIDDEN, "forbidden"),
+            BillingError::Storage(cause) => {
+                // The cause goes to the log, never to the client
+                eprintln!("storage error: {cause}");
+                (StatusCode::INTERNAL_SERVER_ERROR, "internal")
+            }
+        };
+        (status, Json(serde_json::json!({ "error": code }))).into_response()
+    }
+}
+
+#[derive(Serialize)]
+struct InvoiceResponse {
+    id: u64,
+    total_cents: i64,
+}
+
+async fn show(State(billing): State<Billing>, user: CurrentUser, Path(id): Path<u64>) -> Result<Json<InvoiceResponse>, ApiError> {
+    // The domain authorizes: the identity is an argument, not a global
+    let invoice = billing.invoice(user.id, id).await?;
+    Ok(Json(InvoiceResponse { id: invoice.id, total_cents: invoice.total_cents }))
+}
+
+pub fn router(billing: Billing) -> Router {
+    Router::new()
+        .route("/api/v1/invoices/{id}", get(show))
+        .route("/health", get(|| async { StatusCode::OK }))
+        .with_state(billing)
+}
 ```
 
-```elixir
-defmodule MyAppWeb.FallbackController do
-  use MyAppWeb, :controller
+Without a `_` arm, a new error variant does not compile until it has a status.
+Use the project's logger instead of `eprintln!`.
 
-  def call(conn, {:error, :not_found}), do: error(conn, :not_found, :"404")
-  def call(conn, {:error, :forbidden}), do: error(conn, :forbidden, :"403")
+## Authentication as an extractor
 
-  def call(conn, {:error, %Ecto.Changeset{} = changeset}) do
-    conn
-    |> put_status(:unprocessable_entity)
-    |> put_view(json: MyAppWeb.ChangesetJSON)
-    |> render(:error, changeset: changeset)
-  end
+```rust
+use axum::{extract::FromRequestParts, http::request::Parts};
 
-  defp error(conn, status, template) do
-    conn |> put_status(status) |> put_view(json: MyAppWeb.ErrorJSON) |> render(template)
-  end
-end
+pub struct CurrentUser {
+    pub id: u64,
+}
+
+impl<S: Send + Sync> FromRequestParts<S> for CurrentUser {
+    type Rejection = StatusCode;
+
+    async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
+        // An authentication layer verified the token and inserted the identity
+        let id = parts.extensions.get::<u64>().copied().ok_or(StatusCode::UNAUTHORIZED)?;
+        Ok(Self { id })
+    }
+}
 ```
 
-An unlisted reason raises, which returns 500 and is logged. That is intended.
+A handler that takes `CurrentUser` cannot run without an identity.
+
+## Server
+
+```rust
+pub async fn serve(billing: Billing, port: u16) -> std::io::Result<()> {
+    let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await?;
+    axum::serve(listener, router(billing))
+        .with_graceful_shutdown(async { drop(shutdown_signal().await) })
+        .await
+}
+```
+
+`shutdown_signal` is in `concurrency-patterns.md`. Add `tower-http` layers for
+timeouts, body limits, tracing and CORS. The dev container publishes port 8080,
+and the production image checks `HEALTHCHECK_URL`
+(`http://localhost:8080/health`).
+
+## Tests without a network
+
+`tower::ServiceExt::oneshot` calls the router directly:
+
+```rust
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::{body::Body, http::Request};
+    use tower::ServiceExt;
+
+    #[tokio::test]
+    async fn rejects_requests_without_identity() {
+        let request = Request::get("/api/v1/invoices/1").body(Body::empty()).unwrap();
+        let response = router(Billing::default()).oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    }
+}
+```
 
 ## Interface scope
 
 | Concern | Owner |
 | --- | --- |
-| Contexts, schemas, migrations, processes, JSON controllers | Sirius |
-| LiveViews, components, layouts, HEEx, hooks, CSS, interface text | Vega |
-| Router, endpoint, `mix.exs`, `config/` | Coordinator, or the one writer named in the plan |
+| Domain, persistence, async tasks, handlers, JSON types | Sirius |
+| `frontend/`, templates, static assets, interface text | Vega |
+| Router, `Cargo.toml`, `package.json`, build configuration | Coordinator, or the one writer named in the plan |
 
-Agree on the context functions, their return values and the routes first.
+Agree on routes, request and response types (or the template context) first.
 Vega can then build against that contract while Sirius implements it.
-
-## LiveView
-
-```elixir
-def mount(%{"id" => id}, _session, socket) do
-  case Billing.fetch_invoice(socket.assigns.current_scope, id) do
-    {:ok, invoice} ->
-      if connected?(socket), do: Billing.subscribe(invoice)
-      {:ok, assign(socket, invoice: invoice)}
-
-    {:error, _reason} ->
-      {:ok, socket |> put_flash(:error, gettext("Invoice not found")) |> push_navigate(to: ~p"/invoices")}
-  end
-end
-
-def handle_event("approve", _params, socket) do
-  # The context authorizes again: the event may not come from the rendered button
-  case Billing.approve_invoice(socket.assigns.current_scope, socket.assigns.invoice) do
-    {:ok, invoice} -> {:noreply, assign(socket, invoice: invoice)}
-    {:error, :forbidden} -> {:noreply, put_flash(socket, :error, gettext("Not allowed"))}
-  end
-end
-```
-
-- Lists that grow: `stream/3` and `stream_insert/3`.
-- Slow data: `assign_async/3` with `<.async_result>` for loading and failure.
-- Navigation inside one LiveView: `push_patch` and `handle_params/3`.
 
 ## Accessibility checklist
 
 - Buttons act, links navigate; no click handlers on plain `div`s.
 - Every input has a label; errors are associated with their input.
-- Focus is visible and moves sensibly after a modal opens or closes.
+- Focus is visible and moves sensibly after a dialog opens or closes.
 - Color is not the only signal, and contrast is sufficient in every theme.
 - Layout works at 320 px width and with keyboard only.
-
-## Outside Phoenix
-
-A worker that needs one health or webhook route can supervise Bandit directly:
-
-```elixir
-{Bandit, plug: MyApp.HealthPlug, port: 4000}
-```
-
-Set `HEALTHCHECK_URL` for the production container in that case.

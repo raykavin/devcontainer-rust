@@ -5,8 +5,8 @@ paths:
   - "Makefile"
   - "scripts/**"
   - ".devcontainer/**"
-  - ".credo.exs"
-  - "rel/**"
+  - "deny.toml"
+  - "rust-toolchain.toml"
   - ".github/**"
   - ".gitlab-ci.yml"
 ---
@@ -27,23 +27,27 @@ paths:
 
 ## Production image (`Dockerfile`)
 
-- Multi-stage: `mix release` on `elixir:<pair>-slim`, runtime on
-  `debian:trixie-slim`, non-root user. Both stages use glibc, because NIFs
-  compiled for one libc don't load on the other. `make build` passes the
-  Elixir and OTP pair selected for the dev container.
+- Multi-stage: `cargo build --release --locked` on `rust:<version>-slim-trixie`,
+  runtime on `debian:trixie-slim`, non-root user. Both stages use the same
+  glibc. `make build` passes the Rust version selected for the dev container.
 - `scripts/sh/release.sh` holds the release steps for the image and for `make
-  release`. Keep it independent of frameworks: Phoenix assets are built only
-  when the project defines the `assets.deploy` alias.
+  release`. `BIN` selects one of several binaries.
+- A crate that needs a system library adds it in three places: the dev
+  container, the build stage (`-dev` package) and the runtime stage.
+- Don't cache `target/` in a BuildKit mount: Cargo compares modification times,
+  and a cache shared by projects can reuse the artifacts of another one.
+- `tini` is PID 1, so binaries without a SIGTERM handler still stop at once.
 - Every `COPY` source must exist and must not be excluded by `.dockerignore`.
-- The health check asks the running node for its process ID, or requests
-  `HEALTHCHECK_URL` when it is set.
-- Never copy secrets into an image. Runtime settings are environment
-  variables read by `config/runtime.exs`.
+- The health check requests `HEALTHCHECK_URL` when it is set; otherwise a running
+  process counts as healthy.
+- Never copy secrets into an image. Settings are runtime environment variables.
 
 ## Static analysis configuration
 
-- Credo and Dialyzer run with their defaults. Add `.credo.exs` or
-  `.dialyzer_ignore.exs` only for a concrete need, with the reason in a comment.
+- rustfmt and Clippy run with their defaults, warnings as errors. Add
+  `rustfmt.toml`, `clippy.toml` or `[lints]` entries only for a concrete need,
+  with the reason in a comment.
+- `deny.toml` is the dependency policy. Exceptions carry a reason.
 
 ## Dev container
 
@@ -51,10 +55,12 @@ paths:
   are versioned; `.env.local` holds personal values and is gitignored.
   `containerEnv` overrides `env_file`, so personal values never go in
   `containerEnv`.
-- Named volumes `~/.mix`, `~/.hex` and `~/.claude` persist across rebuilds;
-  never delete them. `MIX_HOME` is a directory per Elixir and OTP pair, because
-  archives and PLTs built for one pair can fail on another.
-- Offer only pairs supported by both Elixir and ElixirLS in
+- Named volumes `~/.cargo` and `~/.claude` persist across rebuilds; never delete
+  them. The toolchain is in the image (`/usr/local/rustup`): add components and
+  targets in `.devcontainer/Dockerfile`, or they disappear with a rebuild.
+- cargo-deny and cargo-llvm-cov are pinned by version and checksum in
+  `.devcontainer/Dockerfile`; update both architectures together.
+- Offer only versions with a `rust:<version>-slim-trixie` tag in
   `.devcontainer/init/project.sh`.
 - Lifecycle steps must be idempotent: `make setup` (`postCreateCommand`,
   once per container), `post-start.sh` (every start), and every

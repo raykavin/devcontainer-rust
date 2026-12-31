@@ -1,51 +1,61 @@
 # Building blocks reference
 
 Check this list before writing cross-cutting code or adding a dependency.
-The template installs none of the optional packages: they are common choices,
-not requirements. Follow what the project already uses, and confirm the current
-API with `mix help`, `h Module.function` in IEx or the package's HexDocs.
+The template installs no crate: these are common choices, not requirements.
+Follow what the project already uses, and confirm the current API and version
+on docs.rs or with `cargo info <crate>`.
 
-## Included in Elixir and Erlang/OTP
+## Included in Rust and Cargo
 
 | Concern | Use |
 | --- | --- |
-| State, concurrency, supervision | `GenServer`, `Task.Supervisor`, `Registry`, `DynamicSupervisor`, `PartitionSupervisor` |
-| Shared in-memory data | `:ets`, `:persistent_term` (rarely changing values) |
-| Explicit state machines | `:gen_statem` |
-| Logging and events | `Logger` with metadata |
-| Runtime configuration | `config/runtime.exs`, `Config`, `System.fetch_env!/1` |
-| Command-line parsing | `OptionParser`; `mix escript.build` for a single-file executable |
-| JSON | `JSON` (Elixir 1.18 and later) |
-| Dates and durations | `DateTime`, `Date`, `Duration` |
-| Hashing and encryption primitives | `:crypto` |
-| Clustering primitives | `Node`, `:erpc`, `:pg` |
-| Tests and coverage | `ExUnit`, `ExUnit.CaptureLog`, `mix test --cover` |
-| Known vulnerabilities in packages | `mix hex.audit` |
-| Deployment | `mix release` |
+| Threads and shared state | `std::thread::scope`, `std::sync::{Arc, Mutex, RwLock, mpsc}`, `std::sync::atomic` |
+| One-time initialization | `std::sync::{OnceLock, LazyLock}` |
+| Processes, files, paths | `std::process::Command`, `std::fs`, `std::path` |
+| Time measurement | `std::time::{Instant, Duration}` |
+| Blocking TCP and UDP | `std::net` |
+| Tests, doctests, integration tests | `#[test]`, `///` examples, `tests/` |
+| Several crates in one repository | Cargo workspaces |
+| Conditional code | Cargo features, `cfg` |
 
-## Common packages, when the need exists
+## Included in the dev container
 
-| Need | Package | Notes |
+| Concern | Use |
+| --- | --- |
+| Formatting, lints, code intelligence | rustfmt, Clippy, rust-analyzer |
+| Coverage | `cargo llvm-cov` (`make coverage`) |
+| Vulnerabilities, licenses, sources | `cargo deny` (`make security`) |
+
+## Common crates, when the need exists
+
+| Need | Crate | Notes |
 | --- | --- | --- |
-| Web framework, LiveView | `phoenix`, `phoenix_live_view` | `make new TYPE=phoenix` |
-| Small HTTP endpoint without a framework | `plug` + `bandit` | Health checks, webhooks |
-| Relational database | `ecto_sql` + a driver (`postgrex`, `myxql`, `ecto_sqlite3`) | See `database-patterns.md` |
-| HTTP client | `req` | Retries and JSON included |
-| Persistent background jobs | `oban` | Needs a database |
-| Event ingestion with back pressure | `broadway`, `gen_stage` | Kafka, SQS, RabbitMQ and other producers |
-| Publish and subscribe | `phoenix_pubsub` | Works without Phoenix |
-| Node discovery | `libcluster`, `dns_cluster` | |
-| Metrics and tracing | `telemetry`, `opentelemetry` | |
-| Option validation | `nimble_options` | Public library APIs |
-| Mocks from behaviours | `mox` | Needs approval (`testing.md`) |
-| Property tests | `stream_data` | |
+| Serialization | `serde` + `serde_json`, `toml` | |
+| Error types | `thiserror` for enums, `anyhow` in binaries | `std` alone is enough for a few variants |
+| Command-line parsing | `clap` (derive) | `std::env::args` for one or two arguments |
+| Logs and traces | `tracing` + `tracing-subscriber` | `opentelemetry` for export |
+| Async runtime | `tokio` | Enable only the features used |
+| HTTP server | `axum` | Built on `tokio`, `hyper` and `tower` |
+| gRPC | `tonic` | |
+| HTTP client | `reqwest` | `ureq` without async; use rustls |
+| Relational database | `sqlx`, or `diesel` | See `database-patterns.md` |
+| Dates and time zones | `jiff` or `chrono` | |
+| Identifiers | `uuid` | |
+| Data parallelism | `rayon` | |
+| Messaging | `rdkafka`, `lapin`, `async-nats` | `rdkafka` compiles C code |
+| Secrets in memory | `secrecy` | Hides values from `Debug` |
+| Server templates | `askama`, `minijinja` | Escape HTML by default for `.html` |
+| WebAssembly interface | `leptos`, `dioxus`, `yew` | Need the `wasm32-unknown-unknown` target |
+| Mocks | `mockall` | Needs approval (`testing.md`) |
+| Property tests, benchmarks | `proptest`, `criterion` | |
 
-AI agent platforms rarely need a framework: a supervised process per
-conversation (`DynamicSupervisor` + `Registry`), `Task.Supervisor` for tool
-calls, `req` for providers, and a store for state that must survive restarts.
+AI agent platforms rarely need a framework: one task per conversation that owns
+its state, a bounded channel for input, `JoinSet` for tool calls, `reqwest` for
+providers, and a store for state that must survive restarts.
 
 ## Rule for additions
 
 State the need, the standard library alternative and why it is not enough, the
-package's maintenance status, and its transitive dependencies
-(`mix deps.tree`). High-impact dependencies need approval (`AGENTS.md`).
+crate's maintenance status, its license (`deny.toml`), and its transitive
+dependencies (`cargo tree -p <crate>`). High-impact dependencies need approval
+(`AGENTS.md`).
