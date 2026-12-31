@@ -10,68 +10,63 @@ Skip sections that do not apply to the project.
 
   | Project | Command |
   | --- | --- |
-  | Service, worker, event processor, agent platform | `make new` |
+  | Service, worker, event processor, agent platform, CLI | `make new` |
   | Library | `make new TYPE=lib` |
-  | JSON API with Phoenix | `make new TYPE=phoenix ARGS="--no-html --no-assets"` |
-  | Web application with LiveView | `make new TYPE=phoenix` |
-  | Several applications versioned together | `make new TYPE=umbrella` |
-  | Phoenix umbrella | `make new TYPE=phoenix ARGS="--umbrella"` |
-  | CLI | `make new TYPE=lib`, then section 3 |
+  | Several crates versioned together | `make new TYPE=workspace` |
 
-- [ ] **[decision]** Database, if any (`--no-ecto` or `--database` in `ARGS`
-      for Phoenix), and where it runs in development.
-- [ ] **[decision]** Is there a web interface? It defines Vega's role
+- [ ] **[decision]** Async runtime or threads. A CLI or a CPU-bound program often
+      needs no runtime (`.claude/rules/concurrency.md`).
+- [ ] **[decision]** Database, if any, and where it runs in development.
+- [ ] **[decision]** Is there a web interface: a WebAssembly or JavaScript
+      application in `frontend/`, or server templates? It defines Vega's role
       (`AGENTS.md`, "Agent team").
-- [ ] **[decision]** One node or a cluster? Distribution changes naming,
-      state ownership and network exposure.
+- [ ] **[decision]** License, and whether crates are published. Then remove
+      `publish = false` from those crates.
 
 ## 2. Project
 
 - [ ] Run `make new ...` and `make check`.
-- [ ] Sketch the supervision tree: children, order, strategy and what each one
-      loses in a crash (`.claude/rules/otp.md`).
-- [ ] Name the contexts and their public modules; remove the generated `hello`
-      example with its test.
+- [ ] Name the domain modules or crates and their dependency direction.
+- [ ] Add dependencies one by one, with only the features needed; share versions
+      through `[workspace.dependencies]` in a workspace.
+- [ ] Review `deny.toml`: accepted licenses, private registries and Git hosts.
 
-## 3. CLI projects
+## 3. Services and tasks (when used)
 
-- [ ] Add `escript: [main_module: MyApp.CLI]` to `project/0` in `mix.exs`.
-- [ ] Implement `MyApp.CLI.main/1` with `OptionParser`; build with
-      `mix escript.build`. The target machine needs Erlang/OTP installed.
-      Use a release when it does not.
+- [ ] Shutdown on SIGTERM and Ctrl+C with a deadline
+      (`.claude/docs/concurrency-patterns.md`).
+- [ ] Owner, failure policy and queue limit of every long-running task.
 
 ## 4. Configuration and secrets
 
-- [ ] Every deployment setting is read and validated in `config/runtime.exs`
-      and documented in `README.md`.
+- [ ] Every deployment setting is read and validated once at startup and
+      documented in `README.md`.
 - [ ] Development placeholders in `.devcontainer/.env.example`; real values
       only in `.env.local` or the deployment environment.
 
 ## 5. Database (when used)
 
 - [ ] Host, user and password for development read from the environment.
-- [ ] Release module that runs migrations, and the deploy step that calls it
+- [ ] Decide who runs migrations, and the deploy step that calls them
       (`.claude/docs/database-patterns.md`).
 
 ## 6. Web (when used)
 
 - [ ] Authentication approach **[decision]**; authorization per operation.
-- [ ] Error mapping in a fallback controller from the first endpoint.
-- [ ] Allowed origins, CSRF and session settings reviewed.
+- [ ] Error mapping in one place from the first endpoint.
+- [ ] Allowed origins, CSRF and session settings, body limits and timeouts reviewed.
 
 ## 7. Observability
 
-- [ ] Sensitive fields identified up front; `redact: true` and `Inspect`
-      derivations in place.
-- [ ] Logger format and metadata; telemetry events for the main operations.
+- [ ] Sensitive fields identified up front; their types hide them in `Debug`.
+- [ ] Log format and filter (`RUST_LOG`); spans or metrics for the main operations.
 
 ## 8. Production image
 
-- [ ] Umbrella: `releases:` declared in the root `mix.exs`.
+- [ ] Several binaries: `BIN` in the build command.
 - [ ] `make release` works in the container and `make build` on the host.
-- [ ] Health check: default (`pid`) or `HEALTHCHECK_URL`.
-- [ ] `RELEASE_COOKIE` supplied at run time, or `RELEASE_DISTRIBUTION=none`
-      together with `HEALTHCHECK_URL`.
+- [ ] HTTP services: `/health` route and `HEALTHCHECK_URL`.
+- [ ] System libraries of the crates in the build and runtime stages.
 
 ## 9. Quality and documentation
 

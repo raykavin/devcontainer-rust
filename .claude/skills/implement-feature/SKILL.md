@@ -1,6 +1,6 @@
 ---
 name: implement-feature
-description: Workflow for implementing or changing a feature in this Elixir project, from requirement to validated, documented change (domain, processes, persistence, web layer, tests, docs). Use when asked to add or change domain logic, a process or worker, an endpoint, a LiveView, a schema or an external integration.
+description: Workflow for implementing or changing a feature in this Rust project, from requirement to validated, documented change (domain, concurrency, persistence, web layer, tests, docs). Use when asked to add or change domain logic, a worker, a command, an endpoint, a page, a schema or an external integration.
 argument-hint: "[feature or change description]"
 ---
 
@@ -23,22 +23,23 @@ Keep small or tightly coupled changes direct.
 - Re-read the requirement. If an ambiguity would change the implementation
   (HTTP verb, response shape, need for a transaction, permission name), ask
   before writing code.
-- Decide where the change belongs: a pure module (rule), a context's public
-  API (operation), a supervised process (state, concurrency, isolation), the
-  web layer (HTTP or interface contract) or an integration module.
+- Decide where the change belongs: a pure module (rule), the public API of
+  a domain module or crate (operation), a task or thread (concurrent work), the
+  web layer or CLI (contract with users) or an integration module.
 
-For complex or cross-context changes, use plan mode or ECC planning when
+For complex or cross-module changes, use plan mode or ECC planning when
 available and useful, not both by default. For simple changes, proceed
 directly. Apply only layers relevant to the actual project; do not add
-web, persistence or process scaffolding to a library, CLI or worker unless
+web, persistence or async scaffolding to a library, CLI or worker unless
 required.
 
 ## 2. Identify affected contracts
 
 - Existing route (request/response shape, status code, verb)? A break needs
   approval (`AGENTS.md`, "Ask for explicit approval before").
-- Public functions, structs, message formats or telemetry events used by other
-  contexts, applications or nodes? Keep them compatible.
+- Public items, serialized formats, features or CLI arguments used by other
+  crates or programs? Keep them compatible. A new enum variant or field can
+  break callers too.
 - Database schema? Follow `.claude/rules/database.md`.
 - Contract consumed by another service (webhook payload, integration
   format)? Treat it as cross-service and be explicit about compatibility.
@@ -46,26 +47,27 @@ required.
 ## 3. Find existing examples and building blocks
 
 - Search the repository for a similar implementation first.
-- Check the standard library, OTP and the packages in `mix.exs` before
+- Check the standard library and the crates in `Cargo.toml` before
   creating any helper (`.claude/docs/libraries.md`).
-- Apply Ponytail guidance when enabled. Introduce behaviours, macros and
-  processes only for concrete needs.
+- Apply Ponytail guidance when enabled. Introduce traits, generics,
+  macros and tasks only for concrete needs.
 
 ## 4. Domain
 
-- Rules go in pure functions that return `{:ok, _}` or `{:error, reason}`.
-- The context module exposes the operation; internal modules stay
-  `@moduledoc false`.
+- Model the data first: enums and newtypes that rule out invalid states.
+- Rules go in pure functions that return values or a typed error.
+- Expose the operation; keep everything else private.
 
-## 5. Processes
+## 5. Concurrency
 
-- Decide whether a process is needed at all (`.claude/rules/otp.md`).
-- If so, define its supervisor, restart type, strategy, child order, what is
-  lost in a crash and how it is rebuilt.
+- Decide whether threads or async are needed at all
+  (`.claude/rules/concurrency.md`).
+- If so, define who owns each task, how it is cancelled, what happens when it
+  fails or its queue is full, and what is lost in a restart.
 
 ## 6. Security and persistence
 
-- New entry point (route, LiveView event, channel, job, message from outside):
+- New entry point (route, command, job, message from outside):
   authentication, an operation-specific authorization and input validation.
   Rules: `.claude/rules/security.md`.
 - Never log sensitive data unredacted.
@@ -75,24 +77,24 @@ required.
 
 Typical order, using only the steps the feature needs:
 
-1. Structs, schemas and pure functions, with their tests.
+1. Types and pure functions, with their tests.
 2. Migration and queries.
-3. Context functions.
-4. Processes and their place in the supervision tree.
-5. Integrations behind a behaviour when tests need a substitute.
-6. Web layer: route, controller or LiveView, components.
-7. Settings in `config/runtime.exs`.
+3. Domain operations.
+4. Tasks, their channels and shutdown.
+5. Integrations behind a trait when tests need a substitute.
+6. Web layer or CLI: route, handler, response types, pages.
+7. Settings in the configuration struct, wired in `main`.
 
-With a web interface, steps 1 to 5 belong to Sirius and the interface part of
-step 6 to Vega; agree on the context functions and routes first.
+With a web interface, steps 1 to 5 and the handlers belong to Sirius and the
+interface part of step 6 to Vega; agree on routes and types first.
 
 Don't refactor unrelated code; list improvement opportunities in the report.
 
 ## 8. Tests
 
-Follow `.claude/rules/testing.md`: domain function → happy path and business
-error; process → API and crash behavior; endpoint → unauthorized, success,
-invalid, missing; LiveView → main and rejected events.
+Follow `.claude/rules/testing.md`: domain function → happy path and error
+variants; task → API, cancellation and failure; endpoint → unauthorized, success,
+invalid, missing; interface → main and rejected actions.
 
 ## 9. Validate and document
 
@@ -104,12 +106,12 @@ invalid, missing; LiveView → main and rejected events.
   subject to approval gates before final validation.
 - Run `/validate`. Repeat affected checks if further edits invalidate their
   results.
-- Update `README.md` sections (architecture, configuration, API), `@doc` and the
+- Update `README.md` sections (architecture, configuration, API), `///` docs and the
   agent instructions if the change alters what they describe.
 
 ## 10. Report
 
-State what changed (files, processes, routes, schema), why, the decisions you made (supervision,
+State what changed (files, tasks, routes, schema), why, the decisions you made (ownership of tasks,
 transaction boundaries, contracts) and why, remaining risks, and
 the validation commands with their results, including skipped or failed
 steps. Confirm that any approval-gated operation was approved before it ran.

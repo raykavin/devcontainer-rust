@@ -22,16 +22,17 @@ Working tree (`git status --short`):
    If there is nothing to review, say so and stop.
 2. **Code review.** Delegate to the `code-reviewer` subagent, passing the
    exact scope.
-3. **Security review.** If any changed file is in a web layer
-   (`*_web/`), `config/` or `rel/`, or the change touches logging of user data, webhook
+3. **Security review.** If any changed file is in a web
+   layer, `config/`, a build script or `deny.toml`, or the change touches `unsafe`
+   code, logging of user data, webhook
    handling, resource authorization, untrusted input, queries, external
-   integrations, node distribution or security-relevant dependencies, also delegate to the `security-auditor` subagent, in parallel
+   integrations or security-relevant dependencies, also delegate to the `security-auditor` subagent, in parallel
    with the code review.
 4. **Efficiency review.** For substantial changes, check unnecessary
    abstractions, duplication, dependencies and scope creep. Use Ponytail
    review when available in read-only mode; otherwise review directly.
    Add an ECC specialist only for a concrete gap in native review
-   (e.g. supervision or process design). Require read-only behavior, pass
+   (e.g. async cancellation or unsafe code). Require read-only behavior, pass
    the exact scope and avoid overlapping reviews.
 5. **Consolidate** into a single report grouped as **Critical**, **Blocking**, **Should fix** and **Nit**, removing duplicates between reviews.
    Keep `path:line`, evidence, impact and the concrete fix for each finding. Preserve security severity separately; report unverified concerns and review limitations.

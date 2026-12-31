@@ -1,6 +1,6 @@
 ---
 name: bootstrap-project
-description: Turns a fresh clone of this Elixir devcontainer template into a real project - Mix project generation, supervision tree, configuration, quality checks, CI and production image - confirming each architectural decision with the user. Use when starting a new project from the template or when asked to set up, bootstrap or initialize the project.
+description: Turns a fresh clone of this Rust devcontainer template into a real project - Cargo project generation, module and crate boundaries, configuration, quality checks, CI and production image - confirming each architectural decision with the user. Use when starting a new project from the template or when asked to set up, bootstrap or initialize the project.
 disable-model-invocation: true
 ---
 
@@ -22,9 +22,9 @@ project, without inventing decisions.
 ## Notes
 
 - `make init` (host) already configured the dev container: project name,
-  Elixir and OTP pair, Git, timezone and AI tooling. Don't redo that here; a
+  Rust version, Git, timezone and AI tooling. Don't redo that here; a
   single answer can be changed later with its `make init-<step>` target.
-- `make new` runs the official generators and replaces the Hello World starter
+- `make new` runs `cargo new` and replaces the Hello World starter
   only while it is unchanged. It refuses to run over any other project: never
   delete files to get past that check without asking.
 - `.devcontainer/.env.local` is personal and gitignored: never read it or

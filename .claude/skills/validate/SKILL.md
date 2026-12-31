@@ -1,6 +1,6 @@
 ---
 name: validate
-description: Runs this repository's definition-of-done checks (formatting, compilation with warnings as errors, Credo, ExUnit, Dialyzer, dependency and security audit) and reports the results honestly. Use before declaring any code change complete, or when asked to check, verify or validate the code.
+description: Runs this repository's definition-of-done checks (formatting, compilation and Clippy with warnings as errors, tests, documentation, dependency audit) and reports the results honestly. Use before declaring any code change complete, or when asked to check, verify or validate the code.
 ---
 
 # Validate a change
@@ -14,10 +14,10 @@ first failure.
 2. `make compile`
 3. `make lint`
 4. `make test`
-5. `make dialyzer` (the first run builds the PLTs and takes minutes)
-6. `make security`
-7. If `config/`, `rel/`, `mix.exs` or the supervision tree changed:
-   `make release`, then start and stop the release once.
+5. `make doc`
+6. `make security` (needs network access for the advisory database)
+7. If `Cargo.toml`, a build script, startup or shutdown changed:
+   `make release`, then start the binary once and stop it with SIGTERM.
 
 For orchestration changes also run `make ai-test` and, with Claude Code
 installed, `make ai-test-cli` in the repository root.
@@ -28,14 +28,14 @@ Report those offline checks separately from authenticated model runs.
 - Reuse successful checks only if the exact command, scope and relevant
   inputs are unchanged and results are available. Editor or plugin
   diagnostics are not substitutes for required checks.
-- A step that can't run (tool missing, no network to fetch packages, no
+- A step that can't run (tool missing, no network to fetch crates, no
   database) is reported as **not run** with the reason; never as passed.
-- Never delete, skip (`@tag :skip`), weaken a test, or silence Credo, Dialyzer
-  or Sobelow to get a green result. Fix the cause, or report the failure.
+- Never delete, `#[ignore]` or weaken a test, add `#[allow]` or a `deny.toml` exception
+  to get a green result. Fix the cause, or report the failure.
 - Fix only failures caused by the current change. Pre-existing failures are
   reported separately, not fixed silently.
-- An intermittent test failure is a failure: rerun it with the printed
-  `--seed` and find the race.
+- An intermittent test failure is a failure: repeat it
+  (`cargo test <name>` in a loop, `-- --test-threads=1` to compare) and find the race.
 
 ## Report format
 
@@ -45,7 +45,7 @@ Validation
 - compile         ...
 - lint            ...
 - test            ... (<n> tests, failures: <names>)
-- dialyzer        ...
+- doc             ...
 - security        ...
 - release         ... | n/a
 ```

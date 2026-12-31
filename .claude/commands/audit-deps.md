@@ -1,32 +1,31 @@
 ---
-description: Audit Hex dependencies - known advisories, retired and outdated packages, unused entries. Report only; nothing is upgraded without approval.
-argument-hint: "[package to focus on]"
+description: Audit Cargo dependencies - known advisories, licenses, outdated and unused crates. Report only; nothing is upgraded without approval.
+argument-hint: "[crate to focus on]"
 disable-model-invocation: true
 allowed-tools:
-  - Bash(mix hex.audit)
-  - Bash(mix hex.outdated *)
-  - Bash(mix deps.tree *)
-  - Bash(mix deps.unlock --check-unused)
-  - Bash(elixir --version)
+  - Bash(cargo deny check *)
+  - Bash(cargo update --dry-run *)
+  - Bash(cargo tree *)
+  - Bash(cargo info *)
+  - Bash(rustc --version)
 ---
 
 # Audit dependencies
 
 Focus: $ARGUMENTS
 
-1. **Advisories and retirements.** `mix hex.audit` reports packages in
-   `mix.lock` with known vulnerabilities or retired by their maintainers. List
-   entries ignored in `mix.exs` (`hex: [ignore_advisories: ...]`) and check
-   that each still has a valid reason.
-2. **Toolchain.** `elixir --version`: compare the Elixir and OTP patch
-   releases with the current ones on their release pages.
-3. **Updates.** `mix hex.outdated` for direct dependencies, `--all` for the
-   rest. Separate updates allowed by `mix.exs` from those that need a
-   requirement change, and flag major versions.
-4. **Hygiene.** `mix deps.unlock --check-unused`, packages without references
-   in the code, Git or path dependencies, and `override: true` entries
-   (`mix deps.tree` shows who requires what).
-5. **Report** a table: package, current, available, risk (vulnerability,
-   breaking change, routine) and recommendation. Do not run `mix deps.update`
-   or edit `mix.exs`; upgrades of high-impact dependencies need approval per
-   `AGENTS.md`.
+1. **Advisories, licenses, sources.** `cargo deny check` reports vulnerable,
+   unmaintained and yanked crates, licenses outside the policy and unknown
+   sources. List the exceptions in `deny.toml` and check that each still has a
+   valid reason.
+2. **Toolchain.** `rustc --version`: compare with the current stable release.
+3. **Updates.** `cargo update --dry-run --verbose` lists updates allowed by
+   `Cargo.toml` and newer versions that need a requirement change. Flag
+   incompatible ones (major, or minor below 1.0).
+4. **Hygiene.** `cargo tree --duplicates` for repeated versions, direct crates
+   without references in the code, default features that are not needed
+   (`cargo tree -e features`), Git and path dependencies.
+5. **Report** a table: crate, current, available, risk (vulnerability,
+   breaking change, routine) and recommendation. Do not run `cargo update`
+   without `--dry-run` or edit `Cargo.toml`; upgrades of high-impact dependencies
+   need approval per `AGENTS.md`.

@@ -8,19 +8,18 @@ disable-model-invocation: true
 
 Setting: $ARGUMENTS
 
-1. **Design.** Decide the environment variable name, the application key, the
-   type, the default and whether it is required. Ask if required-ness or the
-   default is unclear. Secrets are configuration too: never a hard-coded
-   default.
-2. **Read it** in `config/runtime.exs`: `System.fetch_env!/1` for required
-   values, `System.get_env/2` with a default otherwise. Convert the type there
-   and fail at boot with a message that names the variable. Use the other
-   config files only for build-time settings (`.claude/rules/elixir.md`).
-3. **Development and test** values go in `config/dev.exs` and
-   `config/test.exs` when they differ. Personal secrets go in
-   `.devcontainer/.env.local`: tell the user which key to add, and add a
-   placeholder to `.devcontainer/.env.example`. Never read the real file.
-4. **Use** the value through a function argument or child option passed from
-   `application.ex`; don't read the environment elsewhere.
-5. **Tests** for the conversion or validation branch when it has logic.
+1. **Design.** Decide the environment variable name, the field name, the type,
+   the default and whether it is required. Ask if required-ness or the default is
+   unclear. Secrets are configuration too: never a hard-coded default.
+2. **Read it** where the project loads its settings, once, at startup. If there
+   is no such place yet, create a `Config` struct with a constructor that takes
+   the lookup function, so tests do not touch the process environment. Convert
+   the type there and return an error that names the variable. Never use `env!`
+   (`.claude/rules/rust.md`, "Configuration").
+3. **Development** values go in `.devcontainer/.env.local`: tell the user which
+   key to add, and add a placeholder to `.devcontainer/.env.example`. Never read
+   the real file. Secrets use a type whose `Debug` hides the value.
+4. **Use** the value through a function argument or struct field passed from
+   `main`; don't read the environment elsewhere.
+5. **Tests** for the conversion, the default and the error message.
 6. Run `/validate` and update `README.md` if it documents configuration.
